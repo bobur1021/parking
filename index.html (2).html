@@ -1,0 +1,3057 @@
+<!DOCTYPE html>
+<html lang="uz" class="dark">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#090d16" />
+    <title>Aqlli Parkovka — Namangan</title>
+
+    <!-- Telegram Web App SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+                    }
+                }
+            }
+        };
+    </script>
+
+    <!-- Leaflet Xarita Kutubxonasi -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+    <style>
+        * {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            box-sizing: border-box;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            overflow-x: hidden;
+        }
+        /* Xarita maydoni */
+        #namangan-map {
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        .leaflet-control-attribution {
+            font-size: 9px !important;
+            border-radius: 8px !important;
+            padding: 1px 6px !important;
+        }
+        .leaflet-control-zoom {
+            border: none !important;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25) !important;
+            border-radius: 14px !important;
+            overflow: hidden;
+            margin-top: 68px !important;
+            margin-left: 12px !important;
+        }
+        .leaflet-control-zoom a {
+            width: 34px !important;
+            height: 34px !important;
+            line-height: 34px !important;
+            font-size: 16px !important;
+            font-weight: 700 !important;
+        }
+        /* Parkovka pin badge */
+        .parking-pin-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 6px 10px;
+            border-radius: 9999px;
+            font-weight: 800;
+            font-size: 11px;
+            color: #ffffff;
+            border: 2px solid #ffffff;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+            white-space: nowrap;
+            transform: translate(-50%, -50%);
+            transition: transform 0.15s ease;
+        }
+        .parking-pin-badge:hover {
+            transform: translate(-50%, -50%) scale(1.08);
+        }
+        /* Foydalanuvchi GPS nuqtasi */
+        .user-gps-pulse {
+            width: 22px;
+            height: 22px;
+            border-radius: 9999px;
+            background: #2563eb;
+            border: 3px solid #ffffff;
+            box-shadow: 0 0 0 8px rgba(37, 99, 235, 0.32), 0 6px 16px rgba(0, 0, 0, 0.45);
+            cursor: grab;
+        }
+        .user-gps-pulse:active {
+            cursor: grabbing;
+        }
+        /* Marshrut chizig'i ustidagi masofa/vaqt yorlig'i */
+        .route-eta-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 9px;
+            border-radius: 9999px;
+            background: #0f172a;
+            color: #ffffff;
+            border: 2px solid #38bdf8;
+            font-size: 10px;
+            font-weight: 800;
+            white-space: nowrap;
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.45);
+            transform: translate(-50%, -50%);
+        }
+        /* Suriluvchi Bottom Sheet */
+        .bottom-sheet {
+            transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease;
+            will-change: height;
+        }
+        .bottom-sheet.dragging {
+            transition: none;
+        }
+        /* Tanlangan parkovka pastki paneli (xaritani yopmaydi) */
+        .lot-sheet-drawer {
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.4);
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 select-none">
+
+    <!-- Mobil Ilova Asosiy Ramkasi -->
+    <div class="w-full max-w-md mx-auto h-screen flex flex-col relative overflow-hidden bg-slate-50 dark:bg-slate-950 shadow-2xl border-x border-slate-200/80 dark:border-slate-800/80">
+
+        <!-- Yuqori Floating Header (Yandex Go uslubida) -->
+        <header class="absolute top-3 left-3 right-3 z-[650] flex items-center justify-between gap-2 pointer-events-none">
+            <div class="pointer-events-auto flex items-center gap-2 px-2.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-800 shadow-lg min-w-0">
+                <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-600 flex items-center justify-center font-black text-white text-sm shadow shrink-0">
+                    P
+                </div>
+                <div class="leading-tight min-w-0">
+                    <div class="flex items-center gap-1">
+                        <span class="text-xs font-extrabold tracking-tight text-slate-900 dark:text-white truncate">Aqlli Parkovka</span>
+                        <span class="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30 shrink-0">Namangan</span>
+                    </div>
+                    <div id="header-sync-badge" class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 truncate">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block shrink-0"></span>
+                        <span id="header-free-text" class="truncate">Jonli • 0 bo'sh</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Yorqin / Tungi rejim tugmasi -->
+            <button type="button" id="theme-toggle-btn" onclick="window.toggleThemeMode()" aria-label="Mavzuni o'zgartirish" class="pointer-events-auto w-10 h-10 shrink-0 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-800 shadow-lg flex items-center justify-center text-base hover:scale-105 active:scale-95 transition">
+                <span id="theme-icon">☀️</span>
+            </button>
+        </header>
+
+        <!-- Bildirishnoma (Toast) -->
+        <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-[1400] w-[92%] max-w-sm pointer-events-none flex flex-col gap-2"></div>
+
+        <!-- ============================================================ -->
+        <!-- 1-TAB: KATTA XARITA + SURILUVCHI BOTTOM SHEET                 -->
+        <!-- ============================================================ -->
+        <section id="tab-map" class="relative flex-1 w-full h-full overflow-hidden">
+
+            <!-- Katta Interaktiv Xarita -->
+            <div class="absolute inset-0 w-full h-full">
+                <div id="namangan-map"></div>
+
+                <!-- Yuqori o'ng: Yandex va Satellite tugmalari -->
+                <div class="absolute top-16 right-3 z-[530] flex flex-col items-end gap-2">
+                    <div class="flex items-center gap-1 p-1 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur border border-slate-200/90 dark:border-slate-800 shadow-lg">
+                        <button type="button" id="layer-btn-yandex" onclick="window.setMapLayer('yandex')" class="px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold bg-rose-600 text-white transition shrink-0">
+                            Yandex
+                        </button>
+                        <button type="button" id="layer-btn-sat" onclick="window.setMapLayer('sat')" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0">
+                            Satellite
+                        </button>
+                    </div>
+
+                    <!-- GPS va Pin tugmalari alohida ustunda -->
+                    <div class="flex flex-col items-end gap-2">
+                        <button type="button" onclick="window.requestRealGPS()" class="w-10 h-10 rounded-2xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white shadow-xl flex items-center justify-center text-base border-2 border-white/80 dark:border-slate-900 shrink-0" title="Real GPS aniqlash">
+                            📡
+                        </button>
+                        <button type="button" id="btn-pick-user" onclick="window.enableUserPinPickMode()" class="w-10 h-10 rounded-2xl bg-white/95 dark:bg-slate-900/95 hover:bg-amber-50 dark:hover:bg-slate-800 text-rose-600 dark:text-rose-400 border border-slate-200 dark:border-slate-700 shadow-xl flex items-center justify-center text-base active:scale-95 shrink-0" title="Meni xaritada qo'y">
+                            📍
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Pastki o'ng suzuvchi pozitsiya ankeri -->
+                <div id="map-floating-controls" class="hidden" style="bottom: 44%;"></div>
+
+                <!-- Holat belgisi (Tile status) -->
+                <div id="map-status-overlay" class="hidden absolute inset-0 z-[600] bg-slate-950/90 flex flex-col items-center justify-center p-5 text-center">
+                    <p class="text-sm font-bold text-white mb-1">Xarita yuklanmoqda...</p>
+                    <p class="text-xs text-slate-400 mb-3">Tarmoqni tekshiring yoki qayta urinib ko'ring.</p>
+                    <button type="button" onclick="window.initOrRefreshMap()" class="px-4 py-2 rounded-xl bg-blue-600 text-xs font-bold text-white">Qayta yuklash</button>
+                </div>
+            </div>
+
+            <!-- SURILUVCHI BOTTOM SHEET (Yandex Go uslubida) -->
+            <div id="parking-bottom-sheet" class="bottom-sheet absolute bottom-16 left-0 right-0 z-[550] bg-white dark:bg-slate-900 rounded-t-3xl border-t border-slate-200 dark:border-slate-800 shadow-[0_-12px_40px_rgba(0,0,0,0.28)] flex flex-col overflow-hidden" style="height: 41%;">
+
+                <!-- Surish tutqichi (Drag Handle) -->
+                <div id="sheet-drag-handle" class="pt-2.5 pb-2 px-3.5 cursor-grab active:cursor-grabbing flex flex-col items-center shrink-0 border-b border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900">
+                    <div class="w-11 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mb-2"></div>
+                    <div class="w-full flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="text-xs font-extrabold text-[#0F172A] dark:text-[#F8FAFC] truncate">Namangan Parkovkalari</span>
+                            <span id="sheet-gps-pill" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-600/10 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200 truncate max-w-[140px]">
+                                Chorsu markazi
+                            </span>
+                        </div>
+                        <button type="button" id="sheet-expand-toggle-btn" onclick="window.toggleSheetSize()" class="px-2.5 py-1 rounded-xl text-[10px] font-extrabold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[#0F172A] dark:text-[#F8FAFC] border border-slate-200/80 dark:border-slate-700 shrink-0 transition">
+                            ⬆️ Kengaytirish
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Bottom Sheet ichki kontenti -->
+                <div id="parking-sheet-scroll" class="flex-1 overflow-y-auto px-3.5 pt-2 pb-4 space-y-2.5 bg-white dark:bg-slate-900">
+
+                    <!-- Namangan tezkor mo'ljallari -->
+                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+                        <span class="text-[10px] font-bold text-slate-600 dark:text-slate-300 shrink-0">Nuqta:</span>
+                        <button type="button" onclick="window.setManualUserLocation(41.0011, 71.6725, 'Chorsu bozori')" class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-blue-500/15 text-[11px] font-bold text-[#0F172A] dark:text-[#F8FAFC] shrink-0 border border-slate-200 dark:border-slate-700">Chorsu</button>
+                        <button type="button" onclick="window.setManualUserLocation(40.9983, 71.6726, 'Bobur bog\'i')" class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-blue-500/15 text-[11px] font-bold text-[#0F172A] dark:text-[#F8FAFC] shrink-0 border border-slate-200 dark:border-slate-700">Bobur bog'i</button>
+                        <button type="button" onclick="window.setManualUserLocation(40.9935, 71.6534, 'Namangan Vokzal')" class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-blue-500/15 text-[11px] font-bold text-[#0F172A] dark:text-[#F8FAFC] shrink-0 border border-slate-200 dark:border-slate-700">Vokzal</button>
+                        <button type="button" onclick="window.setManualUserLocation(41.0085, 71.6442, 'Sardoba bozori')" class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-blue-500/15 text-[11px] font-bold text-[#0F172A] dark:text-[#F8FAFC] shrink-0 border border-slate-200 dark:border-slate-700">Sardoba</button>
+                        <button type="button" onclick="window.setManualUserLocation(41.0044, 71.6185, 'Afsonalar vodiysi')" class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-blue-500/15 text-[11px] font-bold text-[#0F172A] dark:text-[#F8FAFC] shrink-0 border border-slate-200 dark:border-slate-700">Afsona</button>
+                    </div>
+
+                    <!-- Parkovkalar kartochkalari -->
+                    <div id="parking-list-container" class="space-y-2.5 pb-4"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- 2-TAB: 10 DAQIQALIK FAOL BRON (BIR VAQTDA FAQAT 1 TA BRON)     -->
+        <!-- ============================================================ -->
+        <section id="tab-active" class="hidden flex-1 overflow-y-auto px-4 pt-20 pb-24 space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-base font-extrabold text-slate-900 dark:text-white">Faol Bronim (10:00)</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Bir foydalanuvchida bir vaqtda faqat 1 ta faol bron bo'ladi</p>
+                </div>
+                <span id="active-status-pill" class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">0 / 1</span>
+            </div>
+
+            <div id="active-booking-container" class="space-y-3"></div>
+
+            <!-- Oxirgi bronlar jurnali -->
+            <div class="pt-2 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Bronlar Jurnali</h3>
+                    <button type="button" onclick="window.clearHistoryLogs()" class="text-[11px] font-bold text-rose-500 hover:underline">Tozalash</button>
+                </div>
+                <div id="history-list-container" class="space-y-2"></div>
+            </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- 3-TAB: OPERATOR / QOROVUL PANELI                             -->
+        <!-- ============================================================ -->
+        <section id="tab-operator" class="hidden flex-1 overflow-y-auto px-4 pt-20 pb-24 space-y-4">
+            <div class="rounded-2xl bg-gradient-to-r from-amber-500/15 to-orange-500/15 border border-amber-500/30 p-3.5 flex items-center justify-between">
+                <div>
+                    <h2 class="text-sm font-extrabold text-slate-900 dark:text-white">🛡️ Operator / Qorovul Paneli</h2>
+                    <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">Ilovasiz kirgan/chiqqan mashinalar holatini 1 bosishda boshqaring</p>
+                </div>
+                <div class="text-right">
+                    <div id="op-stat-free" class="text-sm font-black text-emerald-600 dark:text-emerald-400">0 bo'sh</div>
+                    <div id="op-stat-busy" class="text-[11px] font-bold text-rose-600 dark:text-rose-400">0 band</div>
+                </div>
+            </div>
+
+            <!-- Parkovkani tanlash -->
+            <div>
+                <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">Boshqariladigan parkovka:</label>
+                <select id="operator-lot-select" onchange="window.renderOperatorSpots()" class="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-extrabold text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"></select>
+            </div>
+
+            <!-- Joylarni 1 bosishda Bo'sh / Bron / Band qilish -->
+            <div id="operator-spots-list" class="space-y-2"></div>
+
+            <!-- Yangi parkovka qo'shish -->
+            <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-xs font-extrabold text-slate-900 dark:text-white">➕ Yangi Parkovka Qo'shish</h3>
+                    <button type="button" onclick="window.enableAdminLotPickMode()" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-extrabold">
+                        📍 Xaritadan nuqta
+                    </button>
+                </div>
+
+                <input id="new-lot-name" type="text" placeholder="Parkovka nomi (masalan: Chorsu Yon Parkovka)" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white" />
+                <input id="new-lot-address" type="text" placeholder="Manzil / ko'cha (masalan: Navoiy shoh ko'chasi)" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white" />
+                <div class="space-y-1.5">
+                    <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400">Parkovka ko'rinishi (ichki chizma uslubi)</label>
+                    <input id="new-lot-image" type="hidden" value="svg:market" />
+                    <div class="flex gap-1.5 overflow-x-auto pb-0.5">
+                        <button type="button" id="preset-art-central" onclick="window.applyPresetLotImage('svg:central')" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-extrabold shrink-0">🏙️ Markaziy</button>
+                        <button type="button" id="preset-art-market" onclick="window.applyPresetLotImage('svg:market')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-200 shrink-0 border border-slate-200 dark:border-slate-700">🛍️ Bozor</button>
+                        <button type="button" id="preset-art-park" onclick="window.applyPresetLotImage('svg:park')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-200 shrink-0 border border-slate-200 dark:border-slate-700">🌳 Bog' yonida</button>
+                        <button type="button" id="preset-art-complex" onclick="window.applyPresetLotImage('svg:complex')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-200 shrink-0 border border-slate-200 dark:border-slate-700">🏢 Majmua</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                    <input id="new-lot-lat" type="number" step="any" placeholder="Lat (41.00)" class="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white" />
+                    <input id="new-lot-lng" type="number" step="any" placeholder="Lng (71.67)" class="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white" />
+                    <input id="new-lot-spots" type="number" min="4" max="48" value="12" placeholder="Joylar" class="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white" />
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <input id="new-lot-first-hour" type="number" min="0" step="500" value="3000" placeholder="1-soat (so'm)" class="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white" />
+                    <input id="new-lot-next-hour" type="number" min="0" step="500" value="2000" placeholder="Keyingi soat (so'm)" class="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white" />
+                </div>
+                <button type="button" onclick="window.createNewParkingLot()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white shadow">
+                    Parkovkani Qo'shish
+                </button>
+            </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <!-- 4-TAB: PROFIL (SMS TASDIQLASH UI) VA FIREBASE SINXRONLASH     -->
+        <!-- ============================================================ -->
+        <section id="tab-profile" class="hidden flex-1 overflow-y-auto px-4 pt-20 pb-24 space-y-4">
+
+            <!-- Profil va SMS Tasdiqlash Kartochkasi -->
+            <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+                <div class="flex items-start justify-between flex-wrap gap-2">
+                    <div class="min-w-0 flex-1">
+                        <h2 class="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">👤 Haydovchi Profili</h2>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">Telefon, ism, mashina raqami va SMS tasdiq</p>
+                    </div>
+                    <span id="sms-verified-badge" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30 shrink-0">
+                        SMS kutilmoqda
+                    </span>
+                </div>
+
+                <div class="space-y-2.5">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Ism-familiya</label>
+                        <input id="profile-name-input" type="text" placeholder="Masalan: Jasur Karimov" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white" />
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Telefon raqam (+998)</label>
+                        <div class="flex gap-2">
+                            <input id="profile-phone-input" type="tel" placeholder="+998 90 123 45 67" class="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold text-slate-900 dark:text-white" />
+                            <button type="button" onclick="window.sendMockSmsCode()" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-[11px] font-extrabold text-white shrink-0">
+                                SMS yuborish
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- SMS Kod kiritish qismi -->
+                    <div id="sms-code-box" class="hidden rounded-xl bg-blue-500/10 border border-blue-500/30 p-3 space-y-2">
+                        <div class="flex items-center justify-between text-[11px]">
+                            <span class="font-semibold text-blue-700 dark:text-blue-300">6 xonali SMS kod (Demo: <b id="demo-sms-code">482910</b>)</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <input id="sms-code-input" type="text" maxlength="6" placeholder="482910" class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-slate-950 border border-blue-400/50 text-xs font-mono font-black tracking-widest text-slate-900 dark:text-white" />
+                            <button type="button" onclick="window.verifySmsCode()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white shrink-0">
+                                Kodni tasdiqlash
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Mashina davlat raqami</label>
+                        <input id="profile-plate-input" type="text" placeholder="50 A 777 AA" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-mono font-black uppercase text-slate-900 dark:text-white" />
+                    </div>
+
+                    <button type="button" onclick="window.saveDriverProfile()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-extrabold text-white shadow">
+                        Profilni Saqlash
+                    </button>
+                </div>
+            </div>
+
+            <!-- Click / Payme / Uzum To'lov Simulyatsiyasi (Karta va To'lov ID) -->
+            <div id="payment-section-card" class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+                <div class="flex items-start justify-between flex-wrap gap-2">
+                    <div class="min-w-0 flex-1">
+                        <h3 class="text-xs font-extrabold text-[#0F172A] dark:text-[#F8FAFC]">💳 To'lov Tizimi (Click / Payme / Uzum)</h3>
+                        <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Bank karta yoki To'lov ID / Bron ID orqali to'lash</p>
+                    </div>
+                    <span id="selected-payment-badge" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-500/15 text-blue-700 dark:text-blue-300 shrink-0">Click</span>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <button type="button" id="pay-method-click" onclick="window.selectPaymentProvider('Click')" class="py-2 px-2 rounded-xl border border-blue-600 bg-blue-600 text-white text-xs font-extrabold transition">Click</button>
+                    <button type="button" id="pay-method-payme" onclick="window.selectPaymentProvider('Payme')" class="py-2 px-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[#0F172A] dark:text-slate-200 text-xs font-extrabold transition">Payme</button>
+                    <button type="button" id="pay-method-uzum" onclick="window.selectPaymentProvider('Uzum')" class="py-2 px-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[#0F172A] dark:text-slate-200 text-xs font-extrabold transition">Uzum</button>
+                </div>
+
+                <!-- To'lov uslubi: Karta yoki To'lov ID -->
+                <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    <button type="button" id="pay-mode-card" onclick="window.switchPaymentMode('card')" class="py-1.5 px-2 rounded-lg bg-white dark:bg-slate-900 text-[#0F172A] dark:text-white text-[11px] font-extrabold shadow-sm transition">
+                        💳 Bank karta
+                    </button>
+                    <button type="button" id="pay-mode-id" onclick="window.switchPaymentMode('id')" class="py-1.5 px-2 rounded-lg text-slate-600 dark:text-slate-300 text-[11px] font-bold transition">
+                        🔢 To'lov / Bron ID
+                    </button>
+                </div>
+
+                <!-- 1. Bank karta orqali to'lash -->
+                <div id="pay-panel-card" class="space-y-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-3">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">Karta raqami (8600 / 9860)</label>
+                        <input id="pay-card-number" type="text" inputmode="numeric" maxlength="19" oninput="window.formatCardNumberInput(this)" placeholder="8600 1234 5678 9010" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold tracking-wider text-[#0F172A] dark:text-white focus:outline-none focus:border-blue-500" />
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">Amal qilish (MM/YY)</label>
+                            <input id="pay-card-expiry" type="text" inputmode="numeric" maxlength="5" oninput="window.formatCardExpiryInput(this)" placeholder="08/28" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold text-[#0F172A] dark:text-white focus:outline-none focus:border-blue-500" />
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">To'lov summasi</label>
+                            <div id="payment-sim-amount" class="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs font-black text-emerald-700 dark:text-emerald-400">
+                                3 000 so'm
+                            </div>
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5 leading-snug">
+                        🔒 Xavfsizlik eslatmasi: haqiqiy bank karta raqamlari va PIN/CVV ma'lumotlarini brauzerda xavfsiz saqlamaslik tavsiya etiladi (demo sinov rejimi).
+                    </p>
+                    <button type="button" onclick="window.processCardPayment()" class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-blue-600 to-emerald-600 hover:opacity-95 text-xs font-extrabold text-white shadow">
+                        Karta orqali to'lash
+                    </button>
+                </div>
+
+                <!-- 2. To'lov ID / Bron ID orqali to'lash -->
+                <div id="pay-panel-id" class="hidden space-y-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-3">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">To'lov ID yoki Bron ID (masalan: PRK-4829)</label>
+                        <input id="pay-target-id-input" type="text" maxlength="24" placeholder="PRK-4829 yoki PAY-1042" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono font-extrabold uppercase text-[#0F172A] dark:text-white focus:outline-none focus:border-blue-500" />
+                    </div>
+                    <div id="pay-quick-booking-chips" class="flex flex-wrap gap-1.5"></div>
+                    <div class="flex items-center justify-between text-[11px] px-1">
+                        <span class="text-slate-600 dark:text-slate-300 font-semibold">Bog'langan summa:</span>
+                        <span id="pay-id-amount-preview" class="font-black text-emerald-700 dark:text-emerald-400">3 000 so'm</span>
+                    </div>
+                    <button type="button" onclick="window.processPaymentById()" class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:opacity-95 text-xs font-extrabold text-white shadow">
+                        ID bo'yicha to'lash
+                    </button>
+                </div>
+
+                <!-- Oxirgi to'lov cheki (Receipt) -->
+                <div id="latest-payment-receipt-box" class="hidden rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 space-y-1 text-[11px]"></div>
+
+                <!-- To'lovlar tarixi -->
+                <div class="pt-1 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">To'lovlar tarixi</span>
+                        <span id="payment-history-count" class="text-[10px] font-bold text-slate-500 dark:text-slate-400">0 ta</span>
+                    </div>
+                    <div id="payment-history-list" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
+                </div>
+            </div>
+
+            <!-- Firebase Realtime Database / Firestore Sinxronlash Sozlamalari -->
+            <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+                <div class="flex items-start justify-between flex-wrap gap-2">
+                    <div class="min-w-0 flex-1">
+                        <h3 class="text-xs font-extrabold text-[#0F172A] dark:text-[#F8FAFC]">🔥 Firebase Jonli Sinxronlash</h3>
+                        <p id="firebase-sync-status-text" class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Mahalliy rejim (BroadcastChannel + LocalStorage)</p>
+                    </div>
+                    <span id="firebase-conn-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-700 dark:text-blue-300 shrink-0">Mahalliy Jonli</span>
+                </div>
+
+                <div class="space-y-2">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">Firebase Realtime Database URL</label>
+                        <input id="firebase-db-url" type="url" placeholder="https://namangan-parkovka-default-rtdb.firebaseio.com" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white" />
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">Firebase Config JSON (ixtiyoriy)</label>
+                        <textarea id="firebase-config-json" rows="2" placeholder='{"apiKey":"...","projectId":"..."}' class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-[11px] font-mono text-slate-900 dark:text-white"></textarea>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" onclick="window.saveFirebaseSettings()" class="py-2 px-3 rounded-xl bg-slate-800 dark:bg-slate-700 hover:opacity-90 text-xs font-extrabold text-white">
+                            Saqlash
+                        </button>
+                        <button type="button" onclick="window.connectLiveFirebase()" class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white shadow">
+                            Jonli ulash
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Pastki Navigatsiya Paneli -->
+        <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-[700] bg-white/95 dark:bg-slate-950/95 backdrop-blur-lg border-t border-slate-200 dark:border-slate-800 px-1.5 py-1.5 grid grid-cols-4 gap-1">
+            <button type="button" id="nav-btn-map" onclick="window.switchTab('map')" class="flex flex-col items-center justify-center py-1.5 rounded-xl bg-blue-600/15 text-blue-600 dark:text-blue-400 font-extrabold transition">
+                <span class="text-base">🗺️</span>
+                <span class="text-[10px] mt-0.5">Xarita</span>
+            </button>
+            <button type="button" id="nav-btn-active" onclick="window.switchTab('active')" class="relative flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 dark:text-slate-400 font-semibold transition">
+                <span class="text-base">⏱️</span>
+                <span class="text-[10px] mt-0.5">Bron (10m)</span>
+                <span id="nav-active-dot" class="hidden absolute top-1 right-4 w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping"></span>
+            </button>
+            <button type="button" id="nav-btn-operator" onclick="window.switchTab('operator')" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 dark:text-slate-400 font-semibold transition">
+                <span class="text-base">🛡️</span>
+                <span class="text-[10px] mt-0.5">Operator</span>
+            </button>
+            <button type="button" id="nav-btn-profile" onclick="window.switchTab('profile')" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 dark:text-slate-400 font-semibold transition">
+                <span class="text-base">👤</span>
+                <span class="text-[10px] mt-0.5">Profil</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- PARKOVKA PASTKI IXCHAM PANELI (YUQORI 45–50% XARITA OCHIQ)    -->
+    <!-- ============================================================ -->
+    <div id="lot-modal" class="hidden fixed inset-x-0 bottom-16 z-[680] pointer-events-none flex justify-center">
+        <div class="lot-sheet-drawer pointer-events-auto w-full max-w-md max-h-[54vh] bg-white dark:bg-slate-900 border-t border-x border-slate-200 dark:border-slate-700 rounded-t-3xl flex flex-col overflow-hidden shadow-[0_-14px_38px_rgba(0,0,0,0.32)]">
+            <div class="px-3.5 pt-2 pb-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                <div class="min-w-0 flex-1">
+                    <div class="w-9 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-1.5"></div>
+                    <h3 id="modal-lot-title" class="text-sm font-extrabold text-slate-900 dark:text-white truncate">Parkovka</h3>
+                    <p id="modal-lot-address" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Manzil</p>
+                </div>
+                <!-- Ixcham yonma-yon Yandex Navigator va Google Maps tugmalari -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <a id="modal-yandex-nav-link" href="#" target="_blank" rel="noopener noreferrer" title="Yandex Navigator" class="h-8 px-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1 shadow transition">
+                        <span>🧭</span>
+                        <span>Yandex</span>
+                    </a>
+                    <a id="modal-google-nav-link" href="#" target="_blank" rel="noopener noreferrer" title="Google Maps" class="h-8 px-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1 shadow transition">
+                        <span>🗺️</span>
+                        <span>Google</span>
+                    </a>
+                    <button type="button" onclick="window.closeLotModal()" aria-label="Yopish" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center text-xs font-black">
+                        ✕
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-3.5 overflow-y-auto space-y-3">
+                <!-- Parkovka surati (Singmaydigan ichki SVG ko'rinish) -->
+                <div id="modal-lot-banner" class="relative h-24 w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900">
+                    <div id="modal-lot-svg-host" class="w-full h-full"></div>
+                    <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent flex items-end justify-between px-3 py-2 pointer-events-none">
+                        <span id="modal-lot-tariff-chip" class="text-[10px] font-extrabold text-white bg-slate-950/75 backdrop-blur px-2 py-0.5 rounded-lg">1-soat: 3 000 so'm</span>
+                        <div class="flex items-center gap-1.5 text-[10px] font-extrabold text-white">
+                            <span id="modal-route-chip" class="px-1.5 py-0.5 rounded bg-sky-600/95">📍 0 m • 0 daq</span>
+                            <span class="px-1.5 py-0.5 rounded bg-emerald-600/95">Bo'sh: <b id="modal-free-spots">0</b></span>
+                            <span class="px-1.5 py-0.5 rounded bg-rose-600/95">Band: <b id="modal-busy-spots">0</b></span>
+                            <span class="hidden" id="modal-total-spots">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Ranglar kaliti -->
+                <div class="flex items-center justify-between text-[10px] font-bold text-[#0F172A] dark:text-[#F8FAFC] px-0.5">
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-emerald-500 inline-block"></span> Bo'sh</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-amber-500 inline-block"></span> Bron (10m)</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-rose-600 inline-block"></span> Band / Kutilmoqda</span>
+                </div>
+
+                <!-- Parkovka Ichki Sxemasi: Kirish Darvozasi -->
+                <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 flex items-center justify-between text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300">
+                    <span>⬆️ Kirish darvozasi</span>
+                    <span>A–F sektorlar</span>
+                </div>
+
+                <!-- Joylar panjarasi -->
+                <div id="modal-spots-grid" class="grid grid-cols-4 gap-1.5"></div>
+
+                <!-- Parkovka Ichki Sxemasi: Chiqish -->
+                <div class="rounded-xl bg-rose-500/10 border border-rose-500/30 px-2.5 py-1 flex items-center justify-between text-[10px] font-extrabold text-rose-800 dark:text-rose-300">
+                    <span>⬇️ Chiqish</span>
+                    <span>Nazorat nuqtasi</span>
+                </div>
+
+                <!-- Bron qilish oynasi -->
+                <div id="booking-form-box" class="hidden rounded-2xl bg-slate-100 dark:bg-slate-800 border border-blue-500/40 p-3 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold text-blue-700 dark:text-blue-300">Joy: <span id="selected-spot-label" class="text-[#0F172A] dark:text-white text-sm">A1</span></span>
+                        <span class="text-[11px] font-bold text-amber-700 dark:text-amber-300">⏳ 10:00 daqiqa</span>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-[#0F172A] dark:text-slate-200 mb-1">Mashina davlat raqami:</label>
+                        <input id="booking-plate-input" type="text" maxlength="15" placeholder="50 A 777 AA" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-mono font-black uppercase tracking-wider text-[#0F172A] dark:text-white focus:outline-none focus:border-blue-500" />
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-[#0F172A] dark:text-slate-200 mb-1">Haydovchi telefon raqami (+998):</label>
+                        <input id="booking-phone-input" type="tel" maxlength="20" placeholder="+998 90 123 45 67" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold text-[#0F172A] dark:text-white focus:outline-none focus:border-blue-500" />
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-[#0F172A] dark:text-slate-200 mb-1">Turish muddati (Soat va Kun):</label>
+                        <div class="grid grid-cols-4 gap-1 mb-1.5" id="stay-duration-buttons">
+                            <button type="button" data-hours="1" onclick="window.selectStayDuration(1)" class="stay-dur-btn py-1.5 rounded-xl text-[10px] font-extrabold border border-blue-600 bg-blue-600 text-white">1 soat</button>
+                            <button type="button" data-hours="3" onclick="window.selectStayDuration(3)" class="stay-dur-btn py-1.5 rounded-xl text-[10px] font-extrabold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0F172A] dark:text-slate-200">3 soat</button>
+                            <button type="button" data-hours="6" onclick="window.selectStayDuration(6)" class="stay-dur-btn py-1.5 rounded-xl text-[10px] font-extrabold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0F172A] dark:text-slate-200">6 soat</button>
+                            <button type="button" data-hours="12" onclick="window.selectStayDuration(12)" class="stay-dur-btn py-1.5 rounded-xl text-[10px] font-extrabold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0F172A] dark:text-slate-200">12 soat</button>
+                        </div>
+                        <div class="grid grid-cols-3 gap-1 mb-2">
+                            <button type="button" data-hours="24" onclick="window.selectStayDuration(24)" class="stay-dur-btn py-1.5 rounded-xl text-[10px] font-extrabold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0F172A] dark:text-slate-200">1 kun</button>
+                            <button type="button" data-hours="72" onclick="window.selectStayDuration(72)" class="stay-dur-btn py-1.5 rounded-xl text-[10px] font-extrabold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0F172A] dark:text-slate-200">3 kun</button>
+                            <button type="button" data-hours="168" onclick="window.selectStayDuration(168)" class="stay-dur-btn py-1.5 rounded-xl text-[10px] font-extrabold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0F172A] dark:text-slate-200">7 kun</button>
+                        </div>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <div>
+                                <span class="block text-[9px] font-bold text-slate-500 dark:text-slate-400 mb-0.5">Qo'lda Kun:</span>
+                                <input id="custom-stay-days" type="number" min="0" max="60" value="0" oninput="window.applyCustomStayInputs()" class="w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-bold text-[#0F172A] dark:text-white" />
+                            </div>
+                            <div>
+                                <span class="block text-[9px] font-bold text-slate-500 dark:text-slate-400 mb-0.5">Qo'lda Soat:</span>
+                                <input id="custom-stay-hours" type="number" min="0" max="23" value="1" oninput="window.applyCustomStayInputs()" class="w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-bold text-[#0F172A] dark:text-white" />
+                            </div>
+                        </div>
+                    </div>
+                    <div id="occupied-spot-eta-banner" class="hidden rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-1.5 text-[10px] font-extrabold text-rose-700 dark:text-rose-300"></div>
+                    <div class="rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3 py-1.5 flex items-center justify-between">
+                        <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Taxminiy to'lov:</span>
+                        <span id="estimated-fare-amount" class="text-xs font-black text-emerald-700 dark:text-emerald-400">3 000 so'm</span>
+                    </div>
+                    <button type="button" id="confirm-booking-submit-btn" onclick="window.confirmSpotBooking()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-emerald-600 hover:opacity-95 text-xs font-extrabold text-white shadow-lg">
+                        10 Daqiqaga Bron Qilish
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // 1. KONSTANTALAR VA CLIENT ID (BIR VAQTDA 1 TA FAOL BRON)
+        // ============================================================
+        const STORAGE_KEY = 'aqlli_parkovka_namangan_v5';
+        const CLIENT_ID_KEY = 'aqlli_parkovka_client_id';
+        const BOOKING_DURATION_MS = 10 * 60 * 1000; // 10 daqiqa
+        const NAMANGAN_CENTER = [41.0011, 71.6725];
+
+        const tgWebApp = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+        const isInsideTelegram = !!(tgWebApp && tgWebApp.initDataUnsafe && (tgWebApp.initDataUnsafe.user || tgWebApp.platform !== 'unknown'));
+
+        function initTelegramWebAppIntegration() {
+            if (!tgWebApp) return;
+            try {
+                tgWebApp.ready();
+                tgWebApp.expand();
+                if (typeof tgWebApp.requestFullscreen === 'function' && ['android', 'ios'].includes(String(tgWebApp.platform || '').toLowerCase())) {
+                    tgWebApp.requestFullscreen().catch(() => {});
+                }
+                if (tgWebApp.colorScheme === 'light' || tgWebApp.colorScheme === 'dark') {
+                    if (!localStorage.getItem(STORAGE_KEY)) {
+                        appState.theme = tgWebApp.colorScheme;
+                    }
+                }
+                const tgUser = tgWebApp.initDataUnsafe && tgWebApp.initDataUnsafe.user;
+                if (tgUser && appState.profile && (!appState.profile.name || appState.profile.name === 'Jasur Karimov')) {
+                    const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ').trim();
+                    if (fullName) appState.profile.name = fullName;
+                }
+                if (tgWebApp.BackButton) {
+                    tgWebApp.BackButton.onClick(() => {
+                        const lotModal = document.getElementById('lot-modal');
+                        if (lotModal && !lotModal.classList.contains('hidden')) {
+                            window.closeLotModal();
+                        } else {
+                            window.switchTab('map');
+                        }
+                    });
+                }
+                if (typeof tgWebApp.onEvent === 'function') {
+                    tgWebApp.onEvent('themeChanged', () => {
+                        if (tgWebApp.colorScheme === 'light' || tgWebApp.colorScheme === 'dark') {
+                            appState.theme = tgWebApp.colorScheme;
+                            applyThemeDom();
+                            saveState(false);
+                        }
+                    });
+                }
+            } catch (_) {}
+        }
+
+        function syncTelegramBackButtonVisibility() {
+            if (!tgWebApp || !tgWebApp.BackButton) return;
+            try {
+                const lotModalOpen = !document.getElementById('lot-modal')?.classList.contains('hidden');
+                const activeTabMap = !document.getElementById('tab-map')?.classList.contains('hidden');
+                if (lotModalOpen || !activeTabMap) {
+                    tgWebApp.BackButton.show();
+                } else {
+                    tgWebApp.BackButton.hide();
+                }
+            } catch (_) {}
+        }
+
+        function notifyTelegramBotAction(payload) {
+            if (!tgWebApp || typeof tgWebApp.sendData !== 'function') return;
+            try {
+                if (tgWebApp.initData && tgWebApp.initData.length > 0) {
+                    tgWebApp.sendData(JSON.stringify(payload));
+                }
+            } catch (_) {}
+        }
+
+        function getOrCreateClientId() {
+            let cid = null;
+            try {
+                const tgUserId = tgWebApp && tgWebApp.initDataUnsafe && tgWebApp.initDataUnsafe.user && tgWebApp.initDataUnsafe.user.id;
+                if (tgUserId) {
+                    cid = 'tg-' + String(tgUserId);
+                    localStorage.setItem(CLIENT_ID_KEY, cid);
+                    return cid;
+                }
+                cid = localStorage.getItem(CLIENT_ID_KEY);
+                if (!cid) {
+                    cid = 'drv-' + Math.random().toString(36).slice(2, 10) + '-' + Date.now().toString(36);
+                    localStorage.setItem(CLIENT_ID_KEY, cid);
+                }
+            } catch (_) {
+                cid = 'drv-session';
+            }
+            return cid;
+        }
+        const CURRENT_CLIENT_ID = getOrCreateClientId();
+
+        // Xarita va GPS o'zgaruvchilari
+        let leafletReady = false;
+        let mapInstance = null;
+        let currentBaseLayer = null;
+        let activeLayerKey = 'yandex';
+        let tileSuccessCount = 0;
+        let tileErrorCount = 0;
+        let lotMarkersLayer = null;
+        let routeLayerGroup = null;
+        let userLocationMarker = null;
+        let userAccuracyCircle = null;
+        let gpsWatchId = null;
+
+        let pickMode = null; // 'user' | 'admin_lot' | null
+        let selectedLotId = null;
+        let selectedSpotId = null;
+        let selectedStayHours = 1;
+        let selectedOccupiedSpotId = null;
+        let generatedDemoSmsCode = '482910';
+        let firebasePollTimer = null;
+
+        let userLocation = {
+            lat: 41.0011,
+            lng: 71.6725,
+            label: 'Chorsu markazi',
+            isRealGps: false
+        };
+
+        const TILE_PROVIDERS = {
+            yandex: {
+                name: 'Namangan Yandex',
+                url: 'https://core-renderer-tiles.maps.yandex.net/tiles?l=map&v=21.06.03-0&x={x}&y={y}&z={z}&scale=1&lang=uz_UZ',
+                attribution: '&copy; Yandex Maps',
+                maxZoom: 19,
+                isYandexMercator: true
+            },
+            sat: {
+                name: 'Namangan Satellite',
+                urls: [
+                    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                    'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}'
+                ],
+                attribution: '&copy; Esri World Imagery',
+                maxZoom: 18
+            }
+        };
+
+        // ============================================================
+        // 1B. ICHKI SVG PARKOVKA TASVIRLARI (HECH QACHON SINMAYDI)
+        // ============================================================
+        function buildParkingSvgMarkup(themeKey = 'central', compact = false) {
+            const palettes = {
+                central: { skyA: '#0f172a', skyB: '#1e3a8a', road: '#334155', accent: '#38bdf8', carA: '#10b981', carB: '#fbbf24', label: 'MARKAZIY P' },
+                market:  { skyA: '#111827', skyB: '#065f46', road: '#374151', accent: '#34d399', carA: '#f59e0b', carB: '#60a5fa', label: 'BOZOR P' },
+                park:    { skyA: '#052e16', skyB: '#166534', road: '#3f3f46', accent: '#86efac', carA: '#38bdf8', carB: '#facc15', label: 'BOG\' P' },
+                complex: { skyA: '#1e1b4b', skyB: '#3730a3', road: '#334155', accent: '#c084fc', carA: '#34d399', carB: '#fb7185', label: 'MAJMUA P' }
+            };
+            const p = palettes[themeKey] || palettes.central;
+            const uid = `${themeKey}-${compact ? 's' : 'l'}`;
+
+            return `
+                <svg viewBox="0 0 240 120" preserveAspectRatio="xMidYMid slice" class="w-full h-full block" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${p.label}">
+                    <defs>
+                        <linearGradient id="sky-${uid}" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stop-color="${p.skyA}" />
+                            <stop offset="100%" stop-color="${p.skyB}" />
+                        </linearGradient>
+                    </defs>
+                    <rect width="240" height="120" fill="url(#sky-${uid})" />
+                    <rect x="14" y="20" width="38" height="44" rx="5" fill="#ffffff" fill-opacity="0.12" />
+                    <rect x="60" y="12" width="48" height="52" rx="6" fill="#ffffff" fill-opacity="0.16" />
+                    <rect x="116" y="22" width="42" height="42" rx="5" fill="#ffffff" fill-opacity="0.12" />
+                    <rect x="0" y="64" width="240" height="56" fill="${p.road}" />
+                    <line x1="0" y1="92" x2="240" y2="92" stroke="${p.accent}" stroke-width="1.5" stroke-dasharray="6 5" opacity="0.7" />
+                    <line x1="28" y1="68" x2="22" y2="88" stroke="#e2e8f0" stroke-width="1.5" opacity="0.6" />
+                    <line x1="68" y1="68" x2="64" y2="88" stroke="#e2e8f0" stroke-width="1.5" opacity="0.6" />
+                    <line x1="108" y1="68" x2="106" y2="88" stroke="#e2e8f0" stroke-width="1.5" opacity="0.6" />
+                    <line x1="148" y1="68" x2="148" y2="88" stroke="#e2e8f0" stroke-width="1.5" opacity="0.6" />
+                    <rect x="33" y="73" width="24" height="12" rx="3.5" fill="${p.carA}" />
+                    <rect x="113" y="73" width="24" height="12" rx="3.5" fill="${p.carB}" />
+                    <rect x="164" y="97" width="30" height="13" rx="4" fill="#38bdf8" />
+                    <circle cx="204" cy="34" r="16" fill="${p.accent}" />
+                    <text x="204" y="39" text-anchor="middle" fill="#0f172a" font-size="15" font-weight="900" font-family="Inter, sans-serif">P</text>
+                </svg>
+            `;
+        }
+
+        // ============================================================
+        // 2. XARITA QATLAMLARI (STANDART: YANDEX | ZAXIRA: SATELLITE)
+        // ============================================================
+        function buildSafeCanvasFallbackLayer() {
+            const CanvasFallbackLayer = L.GridLayer.extend({
+                createTile: function (coords) {
+                    const tile = document.createElement('canvas');
+                    const size = this.getTileSize();
+                    tile.width = size.x;
+                    tile.height = size.y;
+                    const ctx = tile.getContext('2d');
+                    if (!ctx) return tile;
+
+                    const isDark = document.documentElement.classList.contains('dark');
+                    ctx.fillStyle = isDark ? '#0f172a' : '#e2e8f0';
+                    ctx.fillRect(0, 0, size.x, size.y);
+
+                    ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(71, 85, 105, 0.22)';
+                    ctx.lineWidth = 1;
+                    const step = 32;
+                    for (let x = 0; x <= size.x; x += step) {
+                        ctx.beginPath();
+                        ctx.moveTo(x, 0);
+                        ctx.lineTo(x, size.y);
+                        ctx.stroke();
+                    }
+                    for (let y = 0; y <= size.y; y += step) {
+                        ctx.beginPath();
+                        ctx.moveTo(0, y);
+                        ctx.lineTo(size.x, y);
+                        ctx.stroke();
+                    }
+
+                    ctx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.35)' : 'rgba(37, 99, 235, 0.35)';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.moveTo(0, size.y * 0.5);
+                    ctx.lineTo(size.x, size.y * 0.5);
+                    ctx.moveTo(size.x * 0.5, 0);
+                    ctx.lineTo(size.x * 0.5, size.y);
+                    ctx.stroke();
+
+                    return tile;
+                }
+            });
+            return new CanvasFallbackLayer({ maxZoom: 19 });
+        }
+
+        window.setMapLayer = function (key) {
+            if (!TILE_PROVIDERS[key]) key = 'yandex';
+            activeLayerKey = key;
+
+            ['yandex', 'sat'].forEach(k => {
+                const btn = document.getElementById('layer-btn-' + k);
+                if (!btn) return;
+                if (k === key) {
+                    const activeClass = k === 'yandex' ? 'bg-rose-600 text-white' : 'bg-blue-600 text-white';
+                    btn.className = `px-3 py-1.5 rounded-xl text-[11px] font-extrabold ${activeClass} transition`;
+                } else {
+                    btn.className = 'px-3 py-1.5 rounded-xl text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+                }
+            });
+
+            if (!leafletReady || !mapInstance || !window.L) return;
+
+            if (currentBaseLayer) {
+                try {
+                    mapInstance.removeLayer(currentBaseLayer);
+                } catch (_) {}
+                currentBaseLayer = null;
+            }
+
+            tileSuccessCount = 0;
+            tileErrorCount = 0;
+            const cfg = TILE_PROVIDERS[key];
+
+            if (key === 'yandex' && cfg.isYandexMercator) {
+                const YandexMercatorLayer = L.TileLayer.extend({
+                    getTileUrl: function (coords) {
+                        const z = coords.z;
+                        const tileSize = 256;
+                        const nwPoint = coords.scaleBy(L.point(tileSize, tileSize));
+                        const centerPoint = nwPoint.add(L.point(tileSize / 2, tileSize / 2));
+                        const latLng = this._map.unproject(centerPoint, z);
+                        const radLat = (latLng.lat * Math.PI) / 180;
+                        const radLng = (latLng.lng * Math.PI) / 180;
+                        const ecc = 0.0818191908426215;
+                        const sinLat = Math.sin(radLat);
+                        const ts = Math.tan(Math.PI / 4 + radLat / 2) / Math.pow((1 + ecc * sinLat) / (1 - ecc * sinLat), ecc / 2);
+                        const numTiles = Math.pow(2, z);
+                        const yx = Math.floor(((radLng + Math.PI) / (2 * Math.PI)) * numTiles);
+                        const yy = Math.floor(((Math.PI - Math.log(ts)) / (2 * Math.PI)) * numTiles);
+                        return L.Util.template(cfg.url, {
+                            x: Math.max(0, Math.min(numTiles - 1, yx)),
+                            y: Math.max(0, Math.min(numTiles - 1, yy)),
+                            z: z
+                        });
+                    }
+                });
+                currentBaseLayer = new YandexMercatorLayer(cfg.url, {
+                    maxZoom: cfg.maxZoom,
+                    attribution: cfg.attribution,
+                    crossOrigin: true
+                });
+            } else {
+                const satUrls = Array.isArray(cfg.urls) ? cfg.urls : [cfg.url];
+                const MultiSourceSatLayer = L.TileLayer.extend({
+                    getTileUrl: function (coords) {
+                        const idx = (Math.abs(coords.x) + Math.abs(coords.y)) % satUrls.length;
+                        const chosenUrl = satUrls[idx] || satUrls[0];
+                        return L.Util.template(chosenUrl, {
+                            s: this._getSubdomain(coords),
+                            x: coords.x,
+                            y: coords.y,
+                            z: this._getZoomForUrl()
+                        });
+                    },
+                    createTile: function (coords, done) {
+                        const img = L.TileLayer.prototype.createTile.call(this, coords, done);
+                        img.addEventListener('error', () => {
+                            if (!img.dataset.satFallbackTried && satUrls.length > 1) {
+                                img.dataset.satFallbackTried = '1';
+                                const altUrl = L.Util.template(satUrls[1], {
+                                    s: this._getSubdomain(coords),
+                                    x: coords.x,
+                                    y: coords.y,
+                                    z: this._getZoomForUrl()
+                                });
+                                img.src = altUrl;
+                            } else {
+                                img.style.opacity = '0';
+                            }
+                        }, { once: true });
+                        return img;
+                    }
+                });
+                currentBaseLayer = new MultiSourceSatLayer(satUrls[0], {
+                    maxZoom: cfg.maxZoom,
+                    attribution: cfg.attribution,
+                    crossOrigin: true
+                });
+            }
+
+            currentBaseLayer.on('tileload', () => {
+                tileSuccessCount++;
+            });
+
+            currentBaseLayer.on('tileerror', () => {
+                tileErrorCount++;
+                if (tileSuccessCount === 0 && tileErrorCount >= 6 && !mapInstance.__safeGridFallbackAdded) {
+                    mapInstance.__safeGridFallbackAdded = true;
+                    buildSafeCanvasFallbackLayer().addTo(mapInstance);
+                }
+            });
+
+            currentBaseLayer.addTo(mapInstance);
+        };
+
+        // ============================================================
+        // 3. BOSHLANG'ICH STATE VA REAL-TIME SINXRONLASH
+        // ============================================================
+        function generateSpots(count, busyIndices = []) {
+            const rows = ['A', 'B', 'C', 'D', 'E', 'F'];
+            const spots = [];
+            for (let i = 0; i < count; i++) {
+                const row = rows[Math.floor(i / 4)] || 'G';
+                const num = (i % 4) + 1;
+                const isBusy = busyIndices.includes(i);
+                spots.push({
+                    id: `${row}${num}`,
+                    status: isBusy ? 'occupied' : 'free',
+                    plate: isBusy ? '50 Z 20' + (i % 9) + ' BA' : null,
+                    reservedBy: null,
+                    reservedAt: null,
+                    expiresAt: null
+                });
+            }
+            return spots;
+        }
+
+        function getDefaultState() {
+            return {
+                theme: 'dark',
+                paymentProvider: 'Click',
+                paymentMode: 'card',
+                paymentHistory: [],
+                profile: {
+                    name: 'Jasur Karimov',
+                    phone: '+998 90 123 45 67',
+                    plate: '50 A 777 AA',
+                    smsVerified: false
+                },
+                firebase: {
+                    dbUrl: '',
+                    configJson: ''
+                },
+                lots: [
+                    {
+                        id: 'nam-chorsu',
+                        name: 'Chorsu Markaziy Parkovka',
+                        address: 'Alisher Navoiy ko\'chasi, Chorsu bozori',
+                        phone: '+998 69 233 11 01',
+                        artTheme: 'market',
+                        lat: 41.0015,
+                        lng: 71.6738,
+                        firstHourPrice: 3000,
+                        nextHourPrice: 2000,
+                        dailyPrice: 25000,
+                        freeMinutes: 15,
+                        spots: generateSpots(16, [1, 4, 7, 11, 14])
+                    },
+                    {
+                        id: 'nam-bobur',
+                        name: 'Bobur Bog\'i Avtoturargohi',
+                        address: 'Bobur shoh ko\'chasi, markaziy kirish',
+                        phone: '+998 69 234 22 02',
+                        artTheme: 'park',
+                        lat: 40.9979,
+                        lng: 71.6712,
+                        firstHourPrice: 2500,
+                        nextHourPrice: 2000,
+                        dailyPrice: 20000,
+                        freeMinutes: 15,
+                        spots: generateSpots(12, [0, 3, 8])
+                    },
+                    {
+                        id: 'nam-vokzal',
+                        name: 'Namangan Temir Yo\'l Vokzali',
+                        address: 'Vokzal oldi maydoni, 1-hudud',
+                        phone: '+998 69 235 33 03',
+                        artTheme: 'central',
+                        lat: 40.9938,
+                        lng: 71.6542,
+                        firstHourPrice: 4000,
+                        nextHourPrice: 2500,
+                        dailyPrice: 32000,
+                        freeMinutes: 15,
+                        spots: generateSpots(16, [2, 5, 6, 9, 10, 13])
+                    },
+                    {
+                        id: 'nam-sardoba',
+                        name: 'Sardoba Savdo Majmuasi',
+                        address: 'Islom Karimov ko\'chasi, Sardoba chorrahasi',
+                        phone: '+998 69 236 44 04',
+                        artTheme: 'market',
+                        lat: 41.0082,
+                        lng: 71.6450,
+                        firstHourPrice: 3000,
+                        nextHourPrice: 1500,
+                        dailyPrice: 22000,
+                        freeMinutes: 15,
+                        spots: generateSpots(12, [2, 6, 9, 11])
+                    },
+                    {
+                        id: 'nam-afsona',
+                        name: 'Afsonalar Vodiysi Parkovka',
+                        address: 'Afsonalar bog\'i asosiy darvozasi',
+                        phone: '+998 69 237 55 05',
+                        artTheme: 'complex',
+                        lat: 41.0044,
+                        lng: 71.6185,
+                        firstHourPrice: 5000,
+                        nextHourPrice: 3000,
+                        dailyPrice: 40000,
+                        freeMinutes: 15,
+                        spots: generateSpots(20, [1, 3, 5, 12, 15, 18])
+                    }
+                ],
+                history: [
+                    {
+                        id: 'hist-init-1',
+                        plate: '50 O 555 OO',
+                        phone: '+998 90 123 45 67',
+                        durationLabel: '2 soat',
+                        lotName: 'Chorsu Markaziy Parkovka',
+                        spotId: 'A3',
+                        bookedAt: Date.now() - 30 * 60 * 1000,
+                        status: 'Yetib keldi (Band)'
+                    }
+                ]
+            };
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.lots)) {
+                        return Object.assign(getDefaultState(), parsed);
+                    }
+                }
+            } catch (_) {}
+            return getDefaultState();
+        }
+
+        let appState = loadState();
+        const syncChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('namangan_parkovka_rt_sync') : null;
+
+        function normalizeLotPricing(lot) {
+            return {
+                firstHourPrice: typeof lot.firstHourPrice === 'number' ? lot.firstHourPrice : 3000,
+                nextHourPrice: typeof lot.nextHourPrice === 'number' ? lot.nextHourPrice : 2000,
+                dailyPrice: typeof lot.dailyPrice === 'number' ? lot.dailyPrice : 25000,
+                freeMinutes: typeof lot.freeMinutes === 'number' ? lot.freeMinutes : 15,
+                phone: lot.phone || '+998 69 233 00 00'
+            };
+        }
+
+        function sanitizeTelHref(phone) {
+            const cleaned = String(phone || '').replace(/[^\d+]/g, '');
+            return `tel:${cleaned || '+998692330000'}`;
+        }
+
+        function formatDurationDaysHoursMinutes(ms) {
+            const totalMin = Math.max(0, Math.ceil(Math.max(0, ms) / 60000));
+            const days = Math.floor(totalMin / (24 * 60));
+            const hours = Math.floor((totalMin % (24 * 60)) / 60);
+            const mins = totalMin % 60;
+            return `${days} kun ${hours} soat ${mins} daqiqa`;
+        }
+
+        function formatDurationLabelFromHours(hours) {
+            const totalHours = Math.max(1, Math.round(hours || 1));
+            const d = Math.floor(totalHours / 24);
+            const h = totalHours % 24;
+            if (d > 0 && h > 0) return `${d} kun ${h} soat`;
+            if (d > 0) return `${d} kun`;
+            return `${h} soat`;
+        }
+
+        function formatSom(amount) {
+            return `${Math.max(0, Math.round(amount)).toLocaleString('ru-RU').replace(/,/g, ' ')} so'm`;
+        }
+
+        function getLotTariffSummary(lot) {
+            const p = normalizeLotPricing(lot);
+            return `1-soat: ${formatSom(p.firstHourPrice)} • Kunlik: ${formatSom(p.dailyPrice)} • ${p.freeMinutes}m bepul`;
+        }
+
+        function calculateParkingFare(lot, hours) {
+            const p = normalizeLotPricing(lot);
+            const safeHours = Math.max(0.25, Number(hours) || 1);
+            if (safeHours <= (p.freeMinutes / 60)) return 0;
+            if (safeHours >= 24) {
+                const days = Math.floor(safeHours / 24);
+                const remHours = safeHours % 24;
+                let extraCost = 0;
+                if (remHours > 0) {
+                    extraCost = remHours <= 1
+                        ? p.firstHourPrice
+                        : p.firstHourPrice + Math.ceil(remHours - 1) * p.nextHourPrice;
+                }
+                return Math.min(days * p.dailyPrice + extraCost, (days + 1) * p.dailyPrice);
+            }
+            if (safeHours <= 1) return p.firstHourPrice;
+            const extraHours = Math.ceil(safeHours - 1);
+            return p.firstHourPrice + extraHours * p.nextHourPrice;
+        }
+
+        function pushStateToFirebaseIfConfigured() {
+            const url = (appState.firebase && appState.firebase.dbUrl || '').trim().replace(/\/+$/, '');
+            if (!url || !url.startsWith('https://')) return Promise.resolve(false);
+            return fetch(`${url}/namangan_parking_state.json`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    updatedAt: Date.now(),
+                    lots: appState.lots,
+                    history: appState.history.slice(0, 50)
+                })
+            }).then(res => res.ok).catch(() => false);
+        }
+
+        async function pullStateFromFirebaseOnce() {
+            const url = (appState.firebase && appState.firebase.dbUrl || '').trim().replace(/\/+$/, '');
+            if (!url || !url.startsWith('https://')) return false;
+            try {
+                const res = await fetch(`${url}/namangan_parking_state.json`, { cache: 'no-store' });
+                if (!res.ok) return false;
+                const remote = await res.json();
+                if (remote && Array.isArray(remote.lots)) {
+                    appState.lots = remote.lots;
+                    if (Array.isArray(remote.history)) appState.history = remote.history;
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                    renderAll();
+                    return true;
+                }
+            } catch (_) {}
+            return false;
+        }
+
+        function startFirebaseLiveLoop() {
+            if (firebasePollTimer) {
+                clearInterval(firebasePollTimer);
+                firebasePollTimer = null;
+            }
+            const url = (appState.firebase && appState.firebase.dbUrl || '').trim().replace(/\/+$/, '');
+            if (!url || !url.startsWith('https://')) return;
+            pullStateFromFirebaseOnce();
+            firebasePollTimer = setInterval(() => {
+                pullStateFromFirebaseOnce();
+            }, 3500);
+        }
+
+        function saveState(syncRemote = true) {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                if (syncChannel) {
+                    syncChannel.postMessage({ type: 'STATE_SYNC', state: appState });
+                }
+                if (syncRemote) {
+                    pushStateToFirebaseIfConfigured();
+                }
+            } catch (_) {}
+        }
+
+        if (syncChannel) {
+            syncChannel.onmessage = (event) => {
+                if (event.data && event.data.type === 'STATE_SYNC' && event.data.state) {
+                    appState = Object.assign(getDefaultState(), event.data.state);
+                    applyThemeDom();
+                    renderAll();
+                }
+            };
+        }
+
+        // ============================================================
+        // 4. YORQIN (LIGHT) VA TUNGI (DARK) MAVZU
+        // ============================================================
+        function applyThemeDom() {
+            const isDark = appState.theme !== 'light';
+            document.documentElement.classList.toggle('dark', isDark);
+            const metaTheme = document.querySelector('meta[name="theme-color"]');
+            if (metaTheme) metaTheme.setAttribute('content', isDark ? '#090d16' : '#f8fafc');
+            const iconEl = document.getElementById('theme-icon');
+            if (iconEl) iconEl.textContent = isDark ? '☀️' : '🌙';
+            if (leafletReady && mapInstance) {
+                setTimeout(() => mapInstance.invalidateSize(), 60);
+            }
+        }
+
+        window.toggleThemeMode = function () {
+            appState.theme = (appState.theme === 'light') ? 'dark' : 'light';
+            applyThemeDom();
+            saveState(false);
+        };
+
+        // ============================================================
+        // 5. YORDAMCHI FUNKSIYALAR
+        // ============================================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            const styles = {
+                success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200',
+                warning: 'bg-amber-950/95 border-amber-500/60 text-amber-200',
+                error: 'bg-rose-950/95 border-rose-500/60 text-rose-200',
+                info: 'bg-slate-900/95 border-blue-500/60 text-blue-100'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `px-3.5 py-2.5 rounded-2xl border shadow-2xl text-xs font-semibold backdrop-blur transition-opacity duration-200 ${styles[type] || styles.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 220);
+            }, 3000);
+        }
+
+        function calcDistanceKm(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function formatDistance(km) {
+            return km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km';
+        }
+
+        function estimateTravelMinutes(km) {
+            return Math.max(1, Math.round((km / 28) * 60));
+        }
+
+        function formatDateTime(ts) {
+            const d = new Date(ts || Date.now());
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        }
+
+        function formatRemaining(ms) {
+            const totalSec = Math.max(0, Math.ceil(ms / 1000));
+            const m = Math.floor(totalSec / 60);
+            const s = totalSec % 60;
+            return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        }
+
+        function findUserActiveBooking() {
+            for (const lot of appState.lots) {
+                for (const spot of lot.spots) {
+                    if ((spot.status === 'reserved' || spot.status === 'pending_guard') && spot.reservedBy === CURRENT_CLIENT_ID) {
+                        return { lot, spot };
+                    }
+                }
+            }
+            return null;
+        }
+
+        function findLatestUserOrAnyActiveBookingById(queryId = '') {
+            const cleanQuery = String(queryId || '').trim().toUpperCase();
+            const candidates = [];
+            for (const lot of appState.lots) {
+                for (const spot of lot.spots) {
+                    if (spot.bookingId || spot.paymentId || spot.status === 'reserved' || spot.status === 'pending_guard' || spot.status === 'occupied') {
+                        candidates.push({ lot, spot });
+                    }
+                }
+            }
+            if (cleanQuery) {
+                const matched = candidates.find(({ spot }) =>
+                    String(spot.bookingId || '').toUpperCase() === cleanQuery ||
+                    String(spot.paymentId || '').toUpperCase() === cleanQuery
+                );
+                if (matched) return matched;
+            }
+            const mine = findUserActiveBooking();
+            if (mine) return mine;
+            const anyReserved = candidates.find(({ spot }) => spot.status === 'reserved' || spot.status === 'pending_guard');
+            if (anyReserved) return anyReserved;
+            const anyOccupied = candidates.find(({ spot }) => spot.status === 'occupied' && spot.bookingId);
+            return anyOccupied || null;
+        }
+
+        function generateUniqueBookingId() {
+            const rand = Math.floor(1000 + Math.random() * 9000);
+            return `PRK-${rand}`;
+        }
+
+        function generateUniquePaymentId() {
+            const rand = Math.floor(1000 + Math.random() * 9000);
+            return `PAY-${rand}`;
+        }
+
+        window.copyTextValue = function (text, label = 'ID') {
+            if (!text) return;
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                showToast(`${label} nusxalandi: ${text}`, 'success');
+            } catch (_) {
+                showToast(`${label}: ${text}`, 'info');
+            }
+        };
+
+        window.openPaymentForBooking = function (bookingId = '') {
+            window.switchTab('profile');
+            setTimeout(() => {
+                window.switchPaymentMode('id');
+                const input = document.getElementById('pay-target-id-input');
+                if (input && bookingId) input.value = bookingId;
+                updatePaymentAmountDisplays();
+                const card = document.getElementById('payment-section-card');
+                if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 100);
+        };
+
+        window.enableUserPinPickMode = function () {
+            pickMode = 'user';
+            const btn = document.getElementById('btn-pick-user');
+            if (btn) btn.classList.add('ring-2', 'ring-amber-400');
+            showToast('Xaritada o\'zingiz turgan joyni bosing', 'warning');
+        };
+
+        window.enableAdminLotPickMode = function () {
+            window.switchTab('map');
+            pickMode = 'admin_lot';
+            showToast('Yangi parkovka nuqtasini xaritada bosing', 'warning');
+        };
+
+        function updateUserLocationMarker(accuracyRadiusMeters = 35) {
+            if (!leafletReady || !mapInstance || !window.L) return;
+            const latLng = [userLocation.lat, userLocation.lng];
+
+            if (!userLocationMarker) {
+                const icon = L.divIcon({
+                    className: '',
+                    html: '<div class="user-gps-pulse" title="Siz shu yerdasiz (sudrash mumkin)"></div>',
+                    iconSize: [22, 22],
+                    iconAnchor: [11, 11]
+                });
+                userLocationMarker = L.marker(latLng, { icon, draggable: true }).addTo(mapInstance);
+                userLocationMarker.on('dragend', (ev) => {
+                    const pos = ev.target.getLatLng();
+                    userLocation = {
+                        lat: pos.lat,
+                        lng: pos.lng,
+                        label: 'Sudralgan GPS nuqta',
+                        isRealGps: false
+                    };
+                    const pill = document.getElementById('sheet-gps-pill');
+                    if (pill) pill.textContent = userLocation.label;
+                    if (userAccuracyCircle) userAccuracyCircle.setLatLng(pos);
+                    renderParkingList();
+                    renderActiveRoutePolyline();
+                    showToast('Joylashuv nuqtasi yangilandi', 'info');
+                });
+            } else {
+                userLocationMarker.setLatLng(latLng);
+            }
+
+            if (!userAccuracyCircle) {
+                userAccuracyCircle = L.circle(latLng, {
+                    radius: accuracyRadiusMeters,
+                    color: '#2563eb',
+                    fillColor: '#3b82f6',
+                    fillOpacity: 0.14,
+                    weight: 1.5
+                }).addTo(mapInstance);
+            } else {
+                userAccuracyCircle.setLatLng(latLng).setRadius(accuracyRadiusMeters);
+            }
+        }
+
+        window.setManualUserLocation = function (lat, lng, label = 'Tanlangan nuqta', flyToPoint = true) {
+            pickMode = null;
+            const pickBtn = document.getElementById('btn-pick-user');
+            if (pickBtn) pickBtn.classList.remove('ring-2', 'ring-amber-400');
+
+            userLocation = {
+                lat: Number(lat),
+                lng: Number(lng),
+                label,
+                isRealGps: false
+            };
+
+            const pill = document.getElementById('sheet-gps-pill');
+            if (pill) pill.textContent = label;
+
+            updateUserLocationMarker(35);
+            renderParkingList();
+            renderActiveRoutePolyline();
+
+            if (flyToPoint && leafletReady && mapInstance) {
+                mapInstance.flyTo([userLocation.lat, userLocation.lng], 15, { duration: 0.65 });
+            }
+            showToast(`Joylashuv: ${label}`, 'success');
+        };
+
+        window.requestRealGPS = function () {
+            if (!('geolocation' in navigator)) {
+                showToast('GPS qo\'llab-quvvatlanmaydi. "📍" bilan xaritadan belgilang.', 'error');
+                return;
+            }
+            showToast('Real GPS aniqlanmoqda...', 'info');
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const { latitude, longitude, accuracy } = pos.coords;
+                    userLocation = {
+                        lat: latitude,
+                        lng: longitude,
+                        label: `GPS (±${Math.round(accuracy)}m)`,
+                        isRealGps: true
+                    };
+                    updateUserLocationMarker(Math.min(accuracy, 150));
+                    if (leafletReady && mapInstance) {
+                        mapInstance.flyTo([latitude, longitude], 16, { duration: 0.75 });
+                    }
+                    renderParkingList();
+                    showToast('Real GPS joylashuv aniqlandi!', 'success');
+
+                    if (gpsWatchId === null) {
+                        gpsWatchId = navigator.geolocation.watchPosition(
+                            (wPos) => {
+                                userLocation.lat = wPos.coords.latitude;
+                                userLocation.lng = wPos.coords.longitude;
+                                userLocation.label = `Jonli GPS (±${Math.round(wPos.coords.accuracy)}m)`;
+                                userLocation.isRealGps = true;
+                                updateUserLocationMarker(Math.min(wPos.coords.accuracy, 150));
+                                renderParkingList();
+                            },
+                            () => {},
+                            { enableHighAccuracy: true, maximumAge: 5000 }
+                        );
+                    }
+                },
+                (err) => {
+                    const msg = err.code === 1
+                        ? 'GPS ruxsati berilmadi. "📍" tugmasi bilan xaritadan joyingizni bosing.'
+                        : 'Brauzer oynasi GPS ni chekladi. "📍" bilan xaritadan nuqta tanlang.';
+                    showToast(msg, 'warning');
+                },
+                { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 }
+            );
+        };
+
+        // ============================================================
+        // 7. XARITA VA MARKERLAR
+        // ============================================================
+        window.initOrRefreshMap = function () {
+            const overlay = document.getElementById('map-status-overlay');
+            if (!window.L) {
+                if (overlay) overlay.classList.remove('hidden');
+                return;
+            }
+            if (overlay) overlay.classList.add('hidden');
+            leafletReady = true;
+
+            if (!mapInstance) {
+                mapInstance = L.map('namangan-map', {
+                    center: NAMANGAN_CENTER,
+                    zoom: 14,
+                    zoomControl: false,
+                    attributionControl: true
+                });
+
+                L.control.zoom({ position: 'topleft' }).addTo(mapInstance);
+                lotMarkersLayer = L.layerGroup().addTo(mapInstance);
+                routeLayerGroup = L.layerGroup().addTo(mapInstance);
+
+                mapInstance.on('click', (e) => {
+                    const { lat, lng } = e.latlng;
+                    if (pickMode === 'user') {
+                        window.setManualUserLocation(lat, lng, 'Xaritada tanlangan nuqta', false);
+                    } else if (pickMode === 'admin_lot') {
+                        pickMode = null;
+                        document.getElementById('new-lot-lat').value = lat.toFixed(6);
+                        document.getElementById('new-lot-lng').value = lng.toFixed(6);
+                        window.switchTab('operator');
+                        showToast('Parkovka koordinatasi olindi!', 'success');
+                    }
+                });
+
+                window.setMapLayer(activeLayerKey);
+            }
+
+            updateUserLocationMarker();
+            renderMapLotMarkers();
+            renderActiveRoutePolyline();
+            setTimeout(() => {
+                if (mapInstance) mapInstance.invalidateSize();
+            }, 120);
+        };
+
+        function renderActiveRoutePolyline() {
+            if (!leafletReady || !mapInstance || !routeLayerGroup || !window.L) return;
+            routeLayerGroup.clearLayers();
+
+            let targetLot = appState.lots.find(l => l.id === selectedLotId);
+            if (!targetLot && appState.lots.length) {
+                const sortedByDist = [...appState.lots].sort((a, b) =>
+                    calcDistanceKm(userLocation.lat, userLocation.lng, a.lat, a.lng) -
+                    calcDistanceKm(userLocation.lat, userLocation.lng, b.lat, b.lng)
+                );
+                targetLot = sortedByDist[0];
+            }
+            if (!targetLot) return;
+
+            const startPt = [userLocation.lat, userLocation.lng];
+            const endPt = [targetLot.lat, targetLot.lng];
+            const midPt = [
+                (userLocation.lat + targetLot.lat) / 2 + 0.0008,
+                (userLocation.lng + targetLot.lng) / 2 - 0.0009
+            ];
+
+            L.polyline([startPt, midPt, endPt], {
+                color: '#0284c7',
+                weight: 5,
+                opacity: 0.9,
+                dashArray: '8 6'
+            }).addTo(routeLayerGroup);
+
+            const distKm = calcDistanceKm(userLocation.lat, userLocation.lng, targetLot.lat, targetLot.lng);
+            const mins = estimateTravelMinutes(distKm);
+            const distText = formatDistance(distKm);
+
+            const pillIcon = L.divIcon({
+                className: '',
+                html: `<div class="route-eta-pill">🚗 ${distText} • ~${mins} daq</div>`,
+                iconSize: [0, 0]
+            });
+            L.marker(midPt, { icon: pillIcon, interactive: false }).addTo(routeLayerGroup);
+
+            const routeChip = document.getElementById('modal-route-chip');
+            if (routeChip) {
+                routeChip.textContent = `📍 ${distText} • ~${mins} daq`;
+            }
+
+            if (selectedLotId) {
+                const bounds = L.latLngBounds([startPt, midPt, endPt]).pad(0.25);
+                mapInstance.fitBounds(bounds, { maxZoom: 16, animate: true });
+            }
+        }
+
+        function renderMapLotMarkers() {
+            if (!leafletReady || !mapInstance || !lotMarkersLayer || !window.L) return;
+            lotMarkersLayer.clearLayers();
+
+            appState.lots.forEach(lot => {
+                const free = lot.spots.filter(s => s.status === 'free').length;
+                const total = lot.spots.length;
+                const bg = free > 3 ? '#10b981' : (free > 0 ? '#f59e0b' : '#e11d48');
+
+                const icon = L.divIcon({
+                    className: '',
+                    html: `<div class="parking-pin-badge" style="background:${bg}">
+                             <span>P</span>
+                             <span>${free}/${total}</span>
+                           </div>`,
+                    iconSize: [0, 0]
+                });
+
+                const marker = L.marker([lot.lat, lot.lng], { icon }).addTo(lotMarkersLayer);
+                marker.on('click', () => window.openLotModal(lot.id));
+            });
+        }
+
+        // ============================================================
+        // 8. SURILUVCHI BOTTOM SHEET (DRAG + KENGAYTIRISH TUGMASI)
+        // ============================================================
+        let currentSheetPct = 41;
+
+        function syncExpandButtonLabel() {
+            const btn = document.getElementById('sheet-expand-toggle-btn');
+            if (!btn) return;
+            btn.textContent = currentSheetPct > 55 ? '⬇️ Kichraytirish' : '⬆️ Kengaytirish';
+        }
+
+        function applySheetHeight(pct) {
+            currentSheetPct = Math.min(76, Math.max(20, pct));
+            const sheet = document.getElementById('parking-bottom-sheet');
+            const controls = document.getElementById('map-floating-controls');
+            if (sheet) sheet.style.height = `${currentSheetPct}%`;
+            if (controls) controls.style.bottom = `${currentSheetPct + 3}%`;
+            syncExpandButtonLabel();
+        }
+
+        window.toggleSheetSize = function () {
+            if (currentSheetPct > 55) {
+                window.setSheetSnap('mid');
+            } else {
+                window.setSheetSnap('full');
+            }
+        };
+
+        window.setSheetSnap = function (mode) {
+            if (mode === 'peek') applySheetHeight(22);
+            else if (mode === 'full') applySheetHeight(74);
+            else applySheetHeight(41);
+            const scrollEl = document.getElementById('parking-sheet-scroll');
+            if (scrollEl) scrollEl.scrollTop = 0;
+        };
+
+        function initBottomSheetDrag() {
+            const handle = document.getElementById('sheet-drag-handle');
+            const sheet = document.getElementById('parking-bottom-sheet');
+            if (!handle || !sheet) return;
+
+            let startY = 0;
+            let startPct = currentSheetPct;
+            let isDragging = false;
+
+            const onStart = (clientY) => {
+                isDragging = true;
+                startY = clientY;
+                startPct = currentSheetPct;
+                sheet.classList.add('dragging');
+            };
+
+            const onMove = (clientY) => {
+                if (!isDragging) return;
+                const parentH = sheet.parentElement ? sheet.parentElement.clientHeight : window.innerHeight;
+                const deltaY = startY - clientY;
+                const deltaPct = (deltaY / Math.max(300, parentH)) * 100;
+                applySheetHeight(startPct + deltaPct);
+            };
+
+            const onEnd = () => {
+                if (!isDragging) return;
+                isDragging = false;
+                sheet.classList.remove('dragging');
+                if (currentSheetPct < 30) window.setSheetSnap('peek');
+                else if (currentSheetPct > 58) window.setSheetSnap('full');
+                else applySheetHeight(41);
+            };
+
+            handle.addEventListener('touchstart', (e) => onStart(e.touches[0].clientY), { passive: true });
+            window.addEventListener('touchmove', (e) => {
+                if (isDragging) onMove(e.touches[0].clientY);
+            }, { passive: true });
+            window.addEventListener('touchend', onEnd);
+
+            handle.addEventListener('mousedown', (e) => onStart(e.clientY));
+            window.addEventListener('mousemove', (e) => {
+                if (isDragging) onMove(e.clientY);
+            });
+            window.addEventListener('mouseup', onEnd);
+        }
+
+        // ============================================================
+        // 9. PARKOVKALAR RO'YXATI VA 10 DAQIQALIK BRON
+        // ============================================================
+        function renderParkingList() {
+            const container = document.getElementById('parking-list-container');
+            if (!container) return;
+
+            const sorted = [...appState.lots].map(lot => ({
+                ...lot,
+                distKm: calcDistanceKm(userLocation.lat, userLocation.lng, lot.lat, lot.lng)
+            })).sort((a, b) => a.distKm - b.distKm);
+
+            container.innerHTML = sorted.map(lot => {
+                const total = lot.spots.length;
+                const free = lot.spots.filter(s => s.status === 'free').length;
+                const reserved = lot.spots.filter(s => s.status === 'reserved').length;
+                const occupied = total - free - reserved;
+                const p = normalizeLotPricing(lot);
+
+                const statusBadge = free > 3
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                    : (free > 0
+                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                        : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30');
+
+                return `
+                    <div onclick="window.openLotModal('${lot.id}')" class="cursor-pointer rounded-2xl bg-slate-50 dark:bg-slate-800/90 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3 transition active:scale-[0.99]">
+                        <div class="flex items-start gap-2.5">
+                            <div class="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 bg-slate-900">
+                                ${buildParkingSvgMarkup(lot.artTheme || 'central', true)}
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-start justify-between gap-1.5">
+                                    <h3 class="text-xs sm:text-sm font-extrabold text-[#0F172A] dark:text-[#F8FAFC] truncate">${lot.name}</h3>
+                                    <span class="px-2 py-0.5 rounded-lg border text-[10px] font-black shrink-0 ${statusBadge}">
+                                        ${free} bo'sh
+                                    </span>
+                                </div>
+                                <p class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate mt-0.5">${lot.address}</p>
+                                <p class="text-[10px] font-bold text-blue-700 dark:text-blue-300 truncate mt-1">💰 ${getLotTariffSummary(lot)}</p>
+                            </div>
+                        </div>
+
+                        <div class="mt-2 pt-2 border-t border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2 text-[11px]">
+                            <div class="flex items-center gap-2 font-bold">
+                                <span class="text-emerald-700 dark:text-emerald-400">Bo'sh: <b>${free}</b></span>
+                                <span class="text-amber-700 dark:text-amber-400">Bron: <b>${reserved}</b></span>
+                                <span class="text-rose-700 dark:text-rose-400">Band: <b>${occupied}</b></span>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <a href="${sanitizeTelHref(p.phone)}" onclick="event.stopPropagation()" class="px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold">📞 Qo'ng'iroq</a>
+                                <span class="font-extrabold text-blue-700 dark:text-blue-300">📍 ${formatDistance(lot.distKm)}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            container.scrollTop = 0;
+        }
+
+        window.openLotModal = function (lotId) {
+            selectedLotId = lotId;
+            selectedSpotId = null;
+            selectedOccupiedSpotId = null;
+            selectedStayHours = 1;
+            const sheet = document.getElementById('parking-bottom-sheet');
+            if (sheet) sheet.classList.add('hidden');
+            const controls = document.getElementById('map-floating-controls');
+            if (controls) controls.style.bottom = '58%';
+            document.getElementById('lot-modal').classList.remove('hidden');
+            renderLotModalContent();
+            renderActiveRoutePolyline();
+            syncTelegramBackButtonVisibility();
+        };
+
+        window.closeLotModal = function () {
+            selectedLotId = null;
+            selectedSpotId = null;
+            selectedOccupiedSpotId = null;
+            document.getElementById('lot-modal').classList.add('hidden');
+            const sheet = document.getElementById('parking-bottom-sheet');
+            if (sheet) sheet.classList.remove('hidden');
+            applySheetHeight(currentSheetPct);
+            renderActiveRoutePolyline();
+            syncTelegramBackButtonVisibility();
+        };
+
+        function syncCustomStayInputsFromHours(hours) {
+            const totalH = Math.max(1, Math.round(hours || 1));
+            const dInput = document.getElementById('custom-stay-days');
+            const hInput = document.getElementById('custom-stay-hours');
+            if (dInput) dInput.value = String(Math.floor(totalH / 24));
+            if (hInput) hInput.value = String(totalH % 24);
+        }
+
+        window.applyCustomStayInputs = function () {
+            const dVal = Math.max(0, parseInt(document.getElementById('custom-stay-days')?.value || '0', 10) || 0);
+            const hVal = Math.max(0, parseInt(document.getElementById('custom-stay-hours')?.value || '0', 10) || 0);
+            const totalHours = Math.max(1, dVal * 24 + hVal);
+            selectedStayHours = totalHours;
+            document.querySelectorAll('.stay-dur-btn').forEach(btn => {
+                const h = parseFloat(btn.getAttribute('data-hours'));
+                if (h === totalHours) {
+                    btn.className = 'stay-dur-btn py-1.5 rounded-xl text-[10px] font-extrabold border border-blue-600 bg-blue-600 text-white';
+                } else {
+                    btn.className = 'stay-dur-btn py-1.5 rounded-xl text-[10px] font-extrabold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0F172A] dark:text-slate-200';
+                }
+            });
+            const lot = appState.lots.find(l => l.id === selectedLotId);
+            const fareEl = document.getElementById('estimated-fare-amount');
+            if (lot && fareEl) {
+                fareEl.textContent = formatSom(calculateParkingFare(lot, selectedStayHours));
+            }
+        };
+
+        window.selectStayDuration = function (hours) {
+            selectedStayHours = Math.max(1, Number(hours) || 1);
+            syncCustomStayInputsFromHours(selectedStayHours);
+            document.querySelectorAll('.stay-dur-btn').forEach(btn => {
+                const h = parseFloat(btn.getAttribute('data-hours'));
+                if (h === selectedStayHours) {
+                    btn.className = 'stay-dur-btn py-1.5 rounded-xl text-[10px] font-extrabold border border-blue-600 bg-blue-600 text-white';
+                } else {
+                    btn.className = 'stay-dur-btn py-1.5 rounded-xl text-[10px] font-extrabold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0F172A] dark:text-slate-200';
+                }
+            });
+            const lot = appState.lots.find(l => l.id === selectedLotId);
+            const fareEl = document.getElementById('estimated-fare-amount');
+            if (lot && fareEl) {
+                fareEl.textContent = formatSom(calculateParkingFare(lot, selectedStayHours));
+            }
+        };
+
+        window.inspectOccupiedSpot = function (spotId) {
+            selectedOccupiedSpotId = spotId;
+            renderLotModalContent();
+        };
+
+        function renderLotModalContent() {
+            const lot = appState.lots.find(l => l.id === selectedLotId);
+            if (!lot) return;
+            const p = normalizeLotPricing(lot);
+
+            document.getElementById('modal-lot-title').textContent = lot.name;
+            document.getElementById('modal-lot-address').textContent = `${lot.address} • 📞 ${p.phone}`;
+            const svgHost = document.getElementById('modal-lot-svg-host');
+            if (svgHost) {
+                svgHost.innerHTML = buildParkingSvgMarkup(lot.artTheme || 'central', false);
+            }
+            const tariffChip = document.getElementById('modal-lot-tariff-chip');
+            if (tariffChip) {
+                tariffChip.textContent = getLotTariffSummary(lot);
+            }
+
+            const total = lot.spots.length;
+            const free = lot.spots.filter(s => s.status === 'free').length;
+            const busy = total - free;
+
+            document.getElementById('modal-total-spots').textContent = total;
+            document.getElementById('modal-free-spots').textContent = free;
+            document.getElementById('modal-busy-spots').textContent = busy;
+
+            const yandexLink = document.getElementById('modal-yandex-nav-link');
+            const googleLink = document.getElementById('modal-google-nav-link');
+            if (yandexLink) yandexLink.href = `https://yandex.uz/maps/?rtext=${userLocation.lat},${userLocation.lng}~${lot.lat},${lot.lng}&rtt=auto`;
+            if (googleLink) googleLink.href = `https://www.google.com/maps/dir/?api=1&origin=${userLocation.lat},${userLocation.lng}&destination=${lot.lat},${lot.lng}`;
+
+            const grid = document.getElementById('modal-spots-grid');
+            grid.innerHTML = lot.spots.map(spot => {
+                const isSelected = spot.id === selectedSpotId;
+                if (spot.status === 'free') {
+                    return `
+                        <button type="button" onclick="window.selectSpotForBooking('${spot.id}')" class="p-2.5 rounded-xl border text-center transition ${isSelected ? 'bg-blue-600 border-blue-300 text-white ring-2 ring-blue-400 scale-105' : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-800 dark:text-emerald-300'}">
+                            <div class="text-xs font-extrabold">${spot.id}</div>
+                            <div class="text-[9px] mt-0.5 font-bold">${isSelected ? 'Tanlandi' : 'Bo\'sh'}</div>
+                        </button>
+                    `;
+                } else if (spot.status === 'reserved') {
+                    const rem = formatRemaining((spot.expiresAt || Date.now()) - Date.now());
+                    return `
+                        <div class="p-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-center">
+                            <div class="text-xs font-extrabold text-amber-800 dark:text-amber-300">${spot.id}</div>
+                            <div class="text-[9px] font-mono font-bold text-amber-700 dark:text-amber-200 mt-0.5">⏳ ${rem}</div>
+                        </div>
+                    `;
+                } else if (spot.status === 'pending_guard') {
+                    return `
+                        <button type="button" onclick="window.inspectOccupiedSpot('${spot.id}')" class="p-2 rounded-xl bg-indigo-500/15 border border-indigo-500/40 text-center">
+                            <div class="text-xs font-extrabold text-indigo-800 dark:text-indigo-300">${spot.id}</div>
+                            <div class="text-[9px] font-bold text-indigo-700 dark:text-indigo-200 mt-0.5">🛡️ Tekshiruv</div>
+                        </button>
+                    `;
+                } else {
+                    const isInspected = selectedOccupiedSpotId === spot.id;
+                    return `
+                        <button type="button" onclick="window.inspectOccupiedSpot('${spot.id}')" class="p-2 rounded-xl bg-rose-500/15 border ${isInspected ? 'border-rose-500 ring-2 ring-rose-400/50' : 'border-rose-500/30'} text-center">
+                            <div class="text-xs font-extrabold text-rose-800 dark:text-rose-400">${spot.id}</div>
+                            <div class="text-[9px] font-bold text-rose-700 dark:text-rose-300 mt-0.5">Band</div>
+                        </button>
+                    `;
+                }
+            }).join('');
+
+            const occBanner = document.getElementById('occupied-spot-eta-banner');
+            const occSpot = lot.spots.find(s => s.id === selectedOccupiedSpotId);
+            if (occBanner) {
+                if (occSpot && occSpot.status === 'occupied') {
+                    const estHours = occSpot.stayHours || 2;
+                    const estReleaseAt = occSpot.expectedFreeAt || ((occSpot.occupiedAt || Date.now()) + estHours * 3600000);
+                    const clockStr = formatDateTime(estReleaseAt).split(' ')[1] || '';
+                    occBanner.classList.remove('hidden');
+                    occBanner.textContent = `🔴 ${occSpot.id} joy band (${occSpot.plate || 'Mashina'}): Taxminan ${clockStr} / ${estHours} soat da bo'shaydi`;
+                } else {
+                    occBanner.classList.add('hidden');
+                    occBanner.textContent = '';
+                }
+            }
+
+            const formBox = document.getElementById('booking-form-box');
+            if (selectedSpotId) {
+                formBox.classList.remove('hidden');
+                document.getElementById('selected-spot-label').textContent = selectedSpotId;
+                const plateInput = document.getElementById('booking-plate-input');
+                if (plateInput && !plateInput.value) plateInput.value = (appState.profile && appState.profile.plate) || '';
+                const phoneInput = document.getElementById('booking-phone-input');
+                if (phoneInput && !phoneInput.value) phoneInput.value = (appState.profile && appState.profile.phone) || '+998 90 123 45 67';
+                window.selectStayDuration(selectedStayHours);
+            } else {
+                formBox.classList.add('hidden');
+            }
+        }
+
+        window.selectSpotForBooking = function (spotId) {
+            const existing = findUserActiveBooking();
+            if (existing) {
+                showToast(`Sizda allaqachon 1 ta faol bron bor (${existing.lot.name} — ${existing.spot.id}). Avval uni yakunlang!`, 'warning');
+                return;
+            }
+            selectedSpotId = spotId;
+            selectedOccupiedSpotId = null;
+            renderLotModalContent();
+        };
+
+        window.confirmSpotBooking = function () {
+            if (findUserActiveBooking()) {
+                showToast('Bir vaqtda faqat 1 ta joyni bron qilish mumkin!', 'error');
+                return;
+            }
+
+            const lot = appState.lots.find(l => l.id === selectedLotId);
+            if (!lot || !selectedSpotId) return;
+
+            const spot = lot.spots.find(s => s.id === selectedSpotId);
+            if (!spot || spot.status !== 'free') {
+                showToast('Bu joy hozirgina boshqa haydovchi tomonidan band qilindi!', 'error');
+                selectedSpotId = null;
+                renderAll();
+                return;
+            }
+
+            const plate = document.getElementById('booking-plate-input').value.trim().toUpperCase();
+            if (plate.length < 4) {
+                showToast('Mashina davlat raqamini kiriting (masalan: 50 A 777 AA)!', 'warning');
+                return;
+            }
+
+            const phone = (document.getElementById('booking-phone-input')?.value || appState.profile?.phone || '+998 90 123 45 67').trim();
+            if (phone.length < 9) {
+                showToast('Telefon raqamni kiriting (+998...)!', 'warning');
+                return;
+            }
+
+            const stayHours = Math.max(1, Number(selectedStayHours) || 1);
+            const durationLabel = formatDurationLabelFromHours(stayHours);
+            const bookingId = generateUniqueBookingId();
+            const estimatedAmount = calculateParkingFare(lot, stayHours);
+            const now = Date.now();
+            spot.status = 'reserved';
+            spot.bookingId = bookingId;
+            spot.paymentId = null;
+            spot.paid = false;
+            spot.receipt = null;
+            spot.amountSom = estimatedAmount;
+            spot.plate = plate;
+            spot.phone = phone;
+            spot.stayHours = stayHours;
+            spot.durationLabel = durationLabel;
+            spot.reservedBy = CURRENT_CLIENT_ID;
+            spot.reservedAt = now;
+            spot.expiresAt = now + BOOKING_DURATION_MS;
+            spot.plannedUntilAt = now + stayHours * 3600000;
+
+            if (appState.profile) {
+                appState.profile.plate = plate;
+                appState.profile.phone = phone;
+            }
+
+            appState.history.unshift({
+                id: 'hist-' + now,
+                bookingId,
+                plate,
+                phone,
+                durationLabel,
+                amountSom: estimatedAmount,
+                paid: false,
+                lotName: lot.name,
+                spotId: spot.id,
+                bookedAt: now,
+                status: `10m kirish bron (${durationLabel}) • To'lanmagan`
+            });
+
+            saveState(true);
+            selectedSpotId = null;
+            window.closeLotModal();
+            renderAll();
+            window.switchTab('active');
+            notifyTelegramBotAction({
+                event: 'booking_created',
+                bookingId,
+                lotName: lot.name,
+                spotId: spot.id,
+                plate,
+                phone,
+                durationLabel,
+                amountSom: estimatedAmount,
+                bookedAt: now
+            });
+            showToast(`${plate} (${bookingId}) uchun ${spot.id} joy bron qilindi!`, 'success');
+        };
+
+        // ============================================================
+        // 10. FAOL BRON (10:00 KIRISH + X KUN Y SOAT Z DAQIQA) VA TARIX
+        // ============================================================
+        function renderActiveBookingTab() {
+            const container = document.getElementById('active-booking-container');
+            const statusPill = document.getElementById('active-status-pill');
+            const navDot = document.getElementById('nav-active-dot');
+            if (!container) return;
+
+            const active = findUserActiveBooking();
+            if (statusPill) {
+                statusPill.textContent = active ? '1 / 1 Faol' : '0 / 1 Bo\'sh';
+                statusPill.className = active
+                    ? 'px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+                    : 'px-2.5 py-1 rounded-full text-xs font-extrabold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+            }
+            if (navDot) {
+                navDot.classList.toggle('hidden', !active);
+            }
+
+            if (!active) {
+                container.innerHTML = `
+                    <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 text-center space-y-2 shadow-sm">
+                        <div class="text-2xl">🅿️</div>
+                        <p class="text-sm font-extrabold text-slate-900 dark:text-white">Faol bron yo'q</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Xaritadan parkovkani tanlab, 10 daqiqa ichida kirish uchun 1 ta bo'sh joyni bron qiling.</p>
+                        <button type="button" onclick="window.switchTab('map')" class="mt-2 px-4 py-2 rounded-xl bg-blue-600 text-xs font-extrabold text-white">Xaritaga o'tish</button>
+                    </div>
+                `;
+                return;
+            }
+
+            const { lot, spot } = active;
+            const p = normalizeLotPricing(lot);
+            const isPendingGuard = spot.status === 'pending_guard';
+            const remMs = Math.max(0, (spot.expiresAt || Date.now()) - Date.now());
+            const pct = Math.min(100, Math.max(0, (remMs / BOOKING_DURATION_MS) * 100));
+            const plannedMs = Math.max(0, (spot.plannedUntilAt || (Date.now() + (spot.stayHours || 1) * 3600000)) - Date.now());
+            const bookingId = spot.bookingId || 'PRK-1000';
+            const amountSom = typeof spot.amountSom === 'number' ? spot.amountSom : calculateParkingFare(lot, spot.stayHours || 1);
+            const isPaid = !!(spot.paid && spot.receipt);
+            const rec = spot.receipt || null;
+
+            const receiptBlockHtml = isPaid
+                ? `
+                    <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/35 p-3 space-y-1 text-[11px]">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-black text-emerald-800 dark:text-emerald-300">🧾 To'lov cheki</span>
+                            <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">✅ To'langan</span>
+                        </div>
+                        <div class="flex items-center justify-between text-slate-700 dark:text-slate-200">
+                            <span>Chek / To'lov ID:</span>
+                            <b class="font-mono">${rec.paymentId}</b>
+                        </div>
+                        <div class="flex items-center justify-between text-slate-700 dark:text-slate-200">
+                            <span>To'lov usuli:</span>
+                            <b>${rec.provider} (${rec.channelLabel})</b>
+                        </div>
+                        <div class="flex items-center justify-between text-slate-700 dark:text-slate-200">
+                            <span>To'langan summa:</span>
+                            <b class="text-emerald-700 dark:text-emerald-400 font-black">${formatSom(rec.amountSom)}</b>
+                        </div>
+                        <div class="flex items-center justify-between text-slate-600 dark:text-slate-300 text-[10px]">
+                            <span>Sana va vaqt:</span>
+                            <span>${formatDateTime(rec.paidAt)}</span>
+                        </div>
+                    </div>
+                `
+                : `
+                    <div class="rounded-xl bg-amber-500/10 border border-amber-500/35 p-2.5 flex items-center justify-between gap-2 text-[11px]">
+                        <div>
+                            <span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-800 dark:text-amber-200 font-extrabold text-[10px]">To'lanmagan</span>
+                            <span class="ml-1.5 font-bold text-slate-700 dark:text-slate-200">Summa: ${formatSom(amountSom)}</span>
+                        </div>
+                        <button type="button" onclick="window.openPaymentForBooking('${bookingId}')" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-extrabold shrink-0">
+                            💳 To'lashga o'tish
+                        </button>
+                    </div>
+                `;
+
+            container.innerHTML = `
+                <div class="rounded-2xl bg-white dark:bg-slate-900 border-2 ${isPendingGuard ? 'border-indigo-500/60' : 'border-amber-500/50'} p-4 space-y-3 shadow-lg">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="px-2 py-0.5 rounded-md ${isPendingGuard ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300' : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'} text-[10px] font-black">JOY: ${spot.id} • ${spot.durationLabel || '1 soat'}</span>
+                                <button type="button" onclick="window.copyTextValue('${bookingId}', 'Bron ID')" class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[10px] font-mono font-black text-blue-700 dark:text-blue-300">
+                                    ID: ${bookingId} 📋
+                                </button>
+                            </div>
+                            <h3 class="text-sm font-extrabold text-[#0F172A] dark:text-[#F8FAFC] mt-1">${lot.name}</h3>
+                            <p class="text-xs font-mono font-black text-blue-700 dark:text-blue-300 mt-0.5">🚗 ${spot.plate} • 📱 ${spot.phone || appState.profile?.phone || '+998 90 123 45 67'}</p>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-[10px] font-semibold text-slate-600 dark:text-slate-300">${isPendingGuard ? 'Holat' : 'Kirishga (10m)'}</div>
+                            <div class="${isPendingGuard ? 'text-xs font-extrabold text-indigo-700 dark:text-indigo-300' : 'text-xl font-mono font-black text-amber-700 dark:text-amber-400'}">
+                                ${isPendingGuard ? 'Kutilmoqda (Qorovul tasdig\'i)' : formatRemaining(remMs)}
+                            </div>
+                        </div>
+                    </div>
+
+                    ${receiptBlockHtml}
+
+                    <div class="rounded-xl bg-blue-500/10 border border-blue-500/25 px-3 py-2 text-[11px] font-extrabold text-blue-800 dark:text-blue-200">
+                        ⏳ Turish muddati qolgani: ${formatDurationDaysHoursMinutes(plannedMs)}
+                    </div>
+
+                    <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                        <div class="h-full ${isPendingGuard ? 'bg-indigo-500' : 'bg-gradient-to-r from-amber-500 to-emerald-500'} transition-all duration-500" style="width: ${isPendingGuard ? 100 : pct}%"></div>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                        <span>🕒 ${formatDateTime(spot.reservedAt)}</span>
+                        <a href="${sanitizeTelHref(p.phone)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold">📞 Qo'ng'iroq qilish (${p.phone})</a>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2 pt-1">
+                        <button type="button" ${isPendingGuard ? 'disabled' : ''} onclick="window.completeArrival('${lot.id}', '${spot.id}')" class="py-2 px-2 rounded-xl ${isPendingGuard ? 'bg-indigo-600/50 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-500'} text-[11px] font-extrabold text-white">
+                            ${isPendingGuard ? '🛡️ Kutilmoqda' : '✅ Yetib keldim'}
+                        </button>
+                        <button type="button" onclick="window.testExpireSoon('${lot.id}', '${spot.id}')" class="py-2 px-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:opacity-90 text-[11px] font-extrabold text-amber-800 dark:text-amber-300">
+                            ⏩ 5s Test
+                        </button>
+                        <button type="button" onclick="window.cancelActiveBooking('${lot.id}', '${spot.id}')" class="py-2 px-2 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 border border-rose-500/30 text-[11px] font-extrabold text-rose-700 dark:text-rose-300">
+                            Bekor qilish
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        window.completeArrival = function (lotId, spotId) {
+            const lot = appState.lots.find(l => l.id === lotId);
+            const spot = lot && lot.spots.find(s => s.id === spotId);
+            if (!spot || spot.status === 'pending_guard') return;
+
+            const plate = spot.plate || 'MASHINA';
+            spot.status = 'pending_guard';
+            spot.expiresAt = null;
+
+            appState.history.unshift({
+                id: 'hist-arr-' + Date.now() + '-' + spot.id,
+                bookingId: spot.bookingId,
+                plate,
+                phone: spot.phone || appState.profile?.phone || '+998 90 123 45 67',
+                durationLabel: spot.durationLabel || '1 soat',
+                lotName: lot.name,
+                spotId: spot.id,
+                bookedAt: Date.now(),
+                status: 'Yetib keldi • Kutilmoqda (Qorovul tasdig\'i)'
+            });
+
+            saveState(true);
+            renderAll();
+            showToast('Yetib keldingiz! Qorovul tasdig\'i kutilmoqda.', 'info');
+        };
+
+        window.guardConfirmEntry = function (lotId, spotId) {
+            const lot = appState.lots.find(l => l.id === lotId);
+            const spot = lot && lot.spots.find(s => s.id === spotId);
+            if (!spot) return;
+
+            const plate = spot.plate || 'MASHINA';
+            const phone = spot.phone || appState.profile?.phone || '+998 90 123 45 67';
+            const stayHours = Math.max(1, Number(spot.stayHours) || 1);
+            const durationLabel = spot.durationLabel || formatDurationLabelFromHours(stayHours);
+            const now = Date.now();
+
+            spot.status = 'occupied';
+            spot.occupiedAt = now;
+            spot.expectedFreeAt = now + stayHours * 3600000;
+            spot.reservedBy = null;
+            spot.reservedAt = null;
+            spot.expiresAt = null;
+
+            appState.history.unshift({
+                id: 'hist-in-' + now + '-' + spot.id,
+                plate,
+                phone,
+                durationLabel,
+                lotName: lot.name,
+                spotId: spot.id,
+                bookedAt: now,
+                status: `Mashina kirdi (${durationLabel})`
+            });
+
+            saveState(true);
+            renderAll();
+            showToast(`${plate} kirishi qorovul tomonidan tasdiqlandi!`, 'success');
+        };
+
+        window.releaseOccupiedSpot = function (lotId, spotId) {
+            const lot = appState.lots.find(l => l.id === lotId);
+            const spot = lot && lot.spots.find(s => s.id === spotId);
+            if (!spot) return;
+
+            const plate = spot.plate || 'MASHINA';
+            const phone = spot.phone || '-';
+            const durationLabel = spot.durationLabel || '';
+            spot.status = 'free';
+            spot.plate = null;
+            spot.phone = null;
+            spot.stayHours = null;
+            spot.durationLabel = null;
+            spot.occupiedAt = null;
+            spot.expectedFreeAt = null;
+            spot.reservedBy = null;
+            spot.reservedAt = null;
+            spot.expiresAt = null;
+            spot.plannedUntilAt = null;
+            spot.bookingId = null;
+            spot.paymentId = null;
+            spot.paid = false;
+            spot.receipt = null;
+
+            appState.history.unshift({
+                id: 'hist-out-' + Date.now() + '-' + spot.id,
+                plate,
+                phone,
+                durationLabel,
+                lotName: lot.name,
+                spotId: spot.id,
+                bookedAt: Date.now(),
+                status: 'Mashina chiqdi (Joy bo\'shatildi)'
+            });
+
+            saveState(true);
+            renderAll();
+            showToast(`🚪 ${spot.id} joy bo'shatildi (Mashina chiqdi)`, 'success');
+        };
+
+        window.guardRejectNotArrived = function (lotId, spotId) {
+            const lot = appState.lots.find(l => l.id === lotId);
+            const spot = lot && lot.spots.find(s => s.id === spotId);
+            if (!spot) return;
+
+            const plate = spot.plate || 'BRON';
+            spot.status = 'free';
+            spot.plate = null;
+            spot.reservedBy = null;
+            spot.reservedAt = null;
+            spot.expiresAt = null;
+            spot.bookingId = null;
+            spot.paymentId = null;
+            spot.paid = false;
+            spot.receipt = null;
+
+            appState.history.unshift({
+                id: 'hist-no-' + Date.now() + '-' + spot.id,
+                plate,
+                lotName: lot.name,
+                spotId: spot.id,
+                bookedAt: Date.now(),
+                status: 'Kelmadi (Joy bo\'shatildi)'
+            });
+
+            saveState(true);
+            renderAll();
+            showToast(`${spot.id} joy bo'shatildi (Kelmadi)`, 'warning');
+        };
+
+        window.cancelActiveBooking = function (lotId, spotId) {
+            const lot = appState.lots.find(l => l.id === lotId);
+            const spot = lot && lot.spots.find(s => s.id === spotId);
+            if (!spot) return;
+
+            const plate = spot.plate;
+            spot.status = 'free';
+            spot.plate = null;
+            spot.reservedBy = null;
+            spot.reservedAt = null;
+            spot.expiresAt = null;
+            spot.bookingId = null;
+            spot.paymentId = null;
+            spot.paid = false;
+            spot.receipt = null;
+
+            appState.history.unshift({
+                id: 'hist-' + Date.now(),
+                plate,
+                lotName: lot.name,
+                spotId: spot.id,
+                bookedAt: Date.now(),
+                status: 'Bekor qilindi'
+            });
+
+            saveState(true);
+            renderAll();
+            showToast('Bron bekor qilindi va joy bo\'shatildi', 'info');
+        };
+
+        window.testExpireSoon = function (lotId, spotId) {
+            const lot = appState.lots.find(l => l.id === lotId);
+            const spot = lot && lot.spots.find(s => s.id === spotId);
+            if (!spot || spot.status !== 'reserved') return;
+            spot.expiresAt = Date.now() + 5000;
+            saveState(true);
+            renderAll();
+            showToast('Taymer 5 soniyaga tushirildi', 'warning');
+        };
+
+        function renderHistoryList() {
+            const container = document.getElementById('history-list-container');
+            if (!container) return;
+
+            if (!appState.history.length) {
+                container.innerHTML = `<div class="p-4 text-center text-xs text-slate-400 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">Tarix bo'sh</div>`;
+                return;
+            }
+
+            container.innerHTML = appState.history.slice(0, 30).map(item => `
+                <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-xs font-black text-slate-900 dark:text-white">${item.plate}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-600 dark:text-blue-300 text-[10px] font-bold">Joy: ${item.spotId}</span>
+                            ${item.durationLabel ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold">${item.durationLabel}</span>` : ''}
+                        </div>
+                        <p class="text-xs font-bold text-slate-800 dark:text-slate-200 truncate mt-1">${item.lotName}</p>
+                        <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">📱 ${item.phone || '-'} • 🕒 ${formatDateTime(item.bookedAt)}</p>
+                    </div>
+                    <span class="text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">${item.status}</span>
+                </div>
+            `).join('');
+        }
+
+        window.clearHistoryLogs = function () {
+            appState.history = [];
+            saveState(true);
+            renderHistoryList();
+            showToast('Tarix tozalandi', 'info');
+        };
+
+        // Har 1 soniyada 10 daqiqalik taymerlarni tekshirish
+        setInterval(() => {
+            const now = Date.now();
+            let changed = false;
+
+            appState.lots.forEach(lot => {
+                lot.spots.forEach(spot => {
+                    if (spot.status === 'reserved' && spot.expiresAt && now >= spot.expiresAt) {
+                        const oldPlate = spot.plate;
+                        spot.status = 'free';
+                        spot.plate = null;
+                        spot.reservedBy = null;
+                        spot.reservedAt = null;
+                        spot.expiresAt = null;
+                        changed = true;
+
+                        appState.history.unshift({
+                            id: 'hist-exp-' + now + '-' + spot.id,
+                            plate: oldPlate || 'Noma\'lum',
+                            lotName: lot.name,
+                            spotId: spot.id,
+                            bookedAt: now,
+                            status: '10 min tugadi (Bo\'shatildi)'
+                        });
+
+                        showToast(`⏳ ${oldPlate} uchun 10 daqiqa tugadi! ${spot.id} joyi yana bo'sh.`, 'warning');
+                    }
+                });
+            });
+
+            if (changed) {
+                saveState(true);
+                renderAll();
+            } else {
+                renderActiveBookingTab();
+                if (selectedLotId) renderLotModalContent();
+            }
+        }, 1000);
+
+        // ============================================================
+        // 11. OPERATOR / QOROVUL PANELI
+        // ============================================================
+        function populateOperatorSelect() {
+            const sel = document.getElementById('operator-lot-select');
+            if (!sel) return;
+            const prev = sel.value;
+            sel.innerHTML = appState.lots.map(lot => `<option value="${lot.id}">${lot.name}</option>`).join('');
+            if (prev && appState.lots.some(l => l.id === prev)) {
+                sel.value = prev;
+            }
+            window.renderOperatorSpots();
+        }
+
+        window.renderOperatorSpots = function () {
+            const sel = document.getElementById('operator-lot-select');
+            const listEl = document.getElementById('operator-spots-list');
+            const freeStat = document.getElementById('op-stat-free');
+            const busyStat = document.getElementById('op-stat-busy');
+            if (!sel || !listEl) return;
+
+            const lot = appState.lots.find(l => l.id === sel.value) || appState.lots[0];
+            if (!lot) return;
+
+            const freeCount = lot.spots.filter(s => s.status === 'free').length;
+            const busyCount = lot.spots.length - freeCount;
+            if (freeStat) freeStat.textContent = `${freeCount} bo'sh`;
+            if (busyStat) busyStat.textContent = `${busyCount} band/bron`;
+
+            listEl.innerHTML = lot.spots.map(spot => {
+                const isPendingGuard = spot.status === 'pending_guard';
+                const isOccupied = spot.status === 'occupied';
+                const badge = spot.status === 'free'
+                    ? '<span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold">Bo\'sh</span>'
+                    : (spot.status === 'reserved'
+                        ? '<span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold">Bron</span>'
+                        : (isPendingGuard
+                            ? '<span class="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[10px] font-extrabold">Kutilmoqda</span>'
+                            : '<span class="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[10px] font-extrabold">Band</span>'));
+
+                const guardActionsHtml = isPendingGuard
+                    ? `
+                        <button type="button" onclick="window.guardConfirmEntry('${lot.id}', '${spot.id}')" class="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold">Mashina kirdi</button>
+                        <button type="button" onclick="window.guardRejectNotArrived('${lot.id}', '${spot.id}')" class="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-extrabold">Kelmadi</button>
+                    `
+                    : (isOccupied
+                        ? `
+                            <button type="button" onclick="window.releaseOccupiedSpot('${lot.id}', '${spot.id}')" class="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold">🚪 Mashina chiqdi (Bo'shatish)</button>
+                        `
+                        : `
+                            <button type="button" onclick="window.operatorSetSpotStatus('${lot.id}', '${spot.id}', 'free')" class="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 text-[10px] font-extrabold">Bo'sh</button>
+                            <button type="button" onclick="window.operatorSetSpotStatus('${lot.id}', '${spot.id}', 'reserved')" class="px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold">Bron</button>
+                            <button type="button" onclick="window.operatorSetSpotStatus('${lot.id}', '${spot.id}', 'occupied')" class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-800 dark:text-rose-300 text-[10px] font-extrabold">Band</button>
+                        `);
+
+                const metaLine = [
+                    spot.bookingId ? `ID: ${spot.bookingId}` : '',
+                    spot.plate || '',
+                    spot.phone ? `📞 ${spot.phone}` : '',
+                    spot.durationLabel ? `⏳ ${spot.durationLabel}` : '',
+                    spot.paid ? '✅ To\'langan' : ''
+                ].filter(Boolean).join(' • ');
+
+                return `
+                    <div class="rounded-xl bg-white dark:bg-slate-900 border ${isPendingGuard ? 'border-indigo-500/60' : 'border-slate-200 dark:border-slate-800'} px-3 py-2 flex items-center justify-between gap-2">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-black text-[#0F172A] dark:text-[#F8FAFC] w-7">${spot.id}</span>
+                                ${badge}
+                            </div>
+                            ${metaLine ? `<div class="text-[10px] font-semibold text-slate-600 dark:text-slate-300 truncate mt-0.5">${metaLine}</div>` : ''}
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            ${guardActionsHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        };
+
+        window.operatorSetSpotStatus = function (lotId, spotId, newStatus) {
+            const lot = appState.lots.find(l => l.id === lotId);
+            const spot = lot && lot.spots.find(s => s.id === spotId);
+            if (!spot) return;
+
+            const now = Date.now();
+            spot.status = newStatus;
+
+            if (newStatus === 'free') {
+                spot.plate = null;
+                spot.reservedBy = null;
+                spot.reservedAt = null;
+                spot.expiresAt = null;
+            } else if (newStatus === 'reserved') {
+                spot.plate = spot.plate || 'OPERATOR';
+                spot.reservedAt = now;
+                spot.expiresAt = now + BOOKING_DURATION_MS;
+            } else if (newStatus === 'occupied') {
+                spot.plate = spot.plate || 'KIRGAN MASHINA';
+                spot.reservedBy = null;
+                spot.reservedAt = null;
+                spot.expiresAt = null;
+            }
+
+            appState.history.unshift({
+                id: 'hist-op-' + now + '-' + spot.id,
+                plate: spot.plate || 'JOY BO\'SHATILDI',
+                lotName: lot.name,
+                spotId: spot.id,
+                bookedAt: now,
+                status: `Operator: ${newStatus.toUpperCase()}`
+            });
+
+            saveState(true);
+            renderAll();
+        };
+
+        window.createNewParkingLot = function () {
+            const name = document.getElementById('new-lot-name').value.trim();
+            const address = document.getElementById('new-lot-address').value.trim() || 'Namangan shahri';
+            const rawTheme = (document.getElementById('new-lot-image').value || 'svg:market').replace(/^svg:/, '');
+            const artTheme = ['central', 'market', 'park', 'complex'].includes(rawTheme) ? rawTheme : 'central';
+            const lat = parseFloat(document.getElementById('new-lot-lat').value);
+            const lng = parseFloat(document.getElementById('new-lot-lng').value);
+            const count = Math.min(48, Math.max(4, parseInt(document.getElementById('new-lot-spots').value, 10) || 12));
+            const firstHourPrice = Math.max(0, parseInt(document.getElementById('new-lot-first-hour').value, 10) || 3000);
+            const nextHourPrice = Math.max(0, parseInt(document.getElementById('new-lot-next-hour').value, 10) || 2000);
+
+            if (!name || isNaN(lat) || isNaN(lng)) {
+                showToast('Parkovka nomi va Lat/Lng koordinatalarini kiriting!', 'warning');
+                return;
+            }
+
+            appState.lots.unshift({
+                id: 'nam-lot-' + Date.now(),
+                name,
+                address,
+                artTheme,
+                lat,
+                lng,
+                firstHourPrice,
+                nextHourPrice,
+                freeMinutes: 15,
+                spots: generateSpots(count, [])
+            });
+
+            saveState(true);
+            renderAll();
+            window.switchTab('map');
+            if (leafletReady && mapInstance) {
+                mapInstance.flyTo([lat, lng], 16, { duration: 0.7 });
+            }
+            showToast(`"${name}" xaritaga qo'shildi!`, 'success');
+        };
+
+        window.applyPresetLotImage = function (presetKey) {
+            const input = document.getElementById('new-lot-image');
+            if (input) input.value = presetKey;
+            const clean = presetKey.replace(/^svg:/, '');
+            const mapIds = { central: 'preset-art-central', market: 'preset-art-market', park: 'preset-art-park', complex: 'preset-art-complex' };
+            Object.entries(mapIds).forEach(([k, id]) => {
+                const btn = document.getElementById(id);
+                if (!btn) return;
+                if (k === clean) {
+                    btn.className = 'px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-extrabold shrink-0';
+                } else {
+                    btn.className = 'px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-200 shrink-0 border border-slate-200 dark:border-slate-700';
+                }
+            });
+            showToast('Parkovka ko\'rinishi tanlandi', 'info');
+        };
+
+        // ============================================================
+        // 12. PROFIL, SMS TASDIQLASH UI, KARTA/ID TO'LOV VA FIREBASE
+        // ============================================================
+        function hydrateProfileForm() {
+            const p = appState.profile || {};
+            const nameEl = document.getElementById('profile-name-input');
+            const phoneEl = document.getElementById('profile-phone-input');
+            const plateEl = document.getElementById('profile-plate-input');
+            const badgeEl = document.getElementById('sms-verified-badge');
+
+            if (nameEl) nameEl.value = p.name || '';
+            if (phoneEl) phoneEl.value = p.phone || '';
+            if (plateEl) plateEl.value = p.plate || '';
+            if (badgeEl) {
+                badgeEl.textContent = p.smsVerified ? 'Tasdiqlangan ✅' : 'SMS kutilmoqda';
+                badgeEl.className = p.smsVerified
+                    ? 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 shrink-0'
+                    : 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0';
+            }
+
+            const fb = appState.firebase || {};
+            const urlEl = document.getElementById('firebase-db-url');
+            const cfgEl = document.getElementById('firebase-config-json');
+            const fbBadge = document.getElementById('firebase-conn-badge');
+            const fbStatusText = document.getElementById('firebase-sync-status-text');
+            if (urlEl) urlEl.value = fb.dbUrl || '';
+            if (cfgEl) cfgEl.value = fb.configJson || '';
+            if (fbBadge) {
+                const hasUrl = !!(fb.dbUrl && fb.dbUrl.trim());
+                fbBadge.textContent = hasUrl ? 'Firebase Jonli' : 'Mahalliy Jonli';
+                fbBadge.className = hasUrl
+                    ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0'
+                    : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-700 dark:text-blue-300 shrink-0';
+                if (fbStatusText) {
+                    fbStatusText.textContent = hasUrl
+                        ? `Ulangan: ${fb.dbUrl.trim()}`
+                        : 'Mahalliy rejim (BroadcastChannel + LocalStorage)';
+                }
+            }
+            window.selectPaymentProvider(appState.paymentProvider || 'Click', false);
+            window.switchPaymentMode(appState.paymentMode || 'card', false);
+            updatePaymentAmountDisplays();
+            renderPaymentHistoryAndReceipt();
+        }
+
+        function getTargetAmountForPayment() {
+            const idInputVal = document.getElementById('pay-target-id-input')?.value || '';
+            const match = findLatestUserOrAnyActiveBookingById(idInputVal);
+            if (match) {
+                if (typeof match.spot.amountSom === 'number') return match.spot.amountSom;
+                return calculateParkingFare(match.lot, match.spot.stayHours || 1);
+            }
+            const lot = appState.lots[0];
+            return lot ? calculateParkingFare(lot, 1) : 3000;
+        }
+
+        function updatePaymentAmountDisplays() {
+            const amount = getTargetAmountForPayment();
+            const simEl = document.getElementById('payment-sim-amount');
+            const idPrevEl = document.getElementById('pay-id-amount-preview');
+            if (simEl) simEl.textContent = formatSom(amount);
+            if (idPrevEl) idPrevEl.textContent = formatSom(amount);
+
+            const chipsHost = document.getElementById('pay-quick-booking-chips');
+            if (chipsHost) {
+                const activeIds = [];
+                appState.lots.forEach(lot => {
+                    lot.spots.forEach(spot => {
+                        if (spot.bookingId && (spot.status === 'reserved' || spot.status === 'pending_guard' || spot.status === 'occupied')) {
+                            activeIds.push({ id: spot.bookingId, spotId: spot.id, paid: !!spot.paid });
+                        }
+                    });
+                });
+                if (activeIds.length) {
+                    chipsHost.innerHTML = activeIds.slice(0, 4).map(item => `
+                        <button type="button" onclick="window.fillPaymentTargetId('${item.id}')" class="px-2 py-0.5 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-[10px] font-mono font-extrabold text-blue-700 dark:text-blue-300">
+                            ${item.id} (${item.spotId})${item.paid ? ' ✅' : ''}
+                        </button>
+                    `).join('');
+                } else {
+                    chipsHost.innerHTML = `<span class="text-[10px] text-slate-500 dark:text-slate-400">Faol bron ID kiriting (masalan: PRK-4829)</span>`;
+                }
+            }
+        }
+
+        window.fillPaymentTargetId = function (bookingId) {
+            const input = document.getElementById('pay-target-id-input');
+            if (input) input.value = bookingId;
+            updatePaymentAmountDisplays();
+        };
+
+        window.switchPaymentMode = function (mode, persist = true) {
+            const targetMode = mode === 'id' ? 'id' : 'card';
+            appState.paymentMode = targetMode;
+
+            const cardBtn = document.getElementById('pay-mode-card');
+            const idBtn = document.getElementById('pay-mode-id');
+            const cardPanel = document.getElementById('pay-panel-card');
+            const idPanel = document.getElementById('pay-panel-id');
+
+            if (cardBtn && idBtn) {
+                if (targetMode === 'card') {
+                    cardBtn.className = 'py-1.5 px-2 rounded-lg bg-white dark:bg-slate-900 text-[#0F172A] dark:text-white text-[11px] font-extrabold shadow-sm transition';
+                    idBtn.className = 'py-1.5 px-2 rounded-lg text-slate-600 dark:text-slate-300 text-[11px] font-bold transition';
+                } else {
+                    idBtn.className = 'py-1.5 px-2 rounded-lg bg-white dark:bg-slate-900 text-[#0F172A] dark:text-white text-[11px] font-extrabold shadow-sm transition';
+                    cardBtn.className = 'py-1.5 px-2 rounded-lg text-slate-600 dark:text-slate-300 text-[11px] font-bold transition';
+                }
+            }
+            if (cardPanel) cardPanel.classList.toggle('hidden', targetMode !== 'card');
+            if (idPanel) idPanel.classList.toggle('hidden', targetMode !== 'id');
+
+            if (persist) saveState(false);
+        };
+
+        window.formatCardNumberInput = function (input) {
+            if (!input) return;
+            const digits = input.value.replace(/\D/g, '').slice(0, 16);
+            input.value = digits.replace(/(\d{4})(?=\d)/g, '$1 ').trim();
+        };
+
+        window.formatCardExpiryInput = function (input) {
+            if (!input) return;
+            const digits = input.value.replace(/\D/g, '').slice(0, 4);
+            if (digits.length >= 3) {
+                input.value = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+            } else {
+                input.value = digits;
+            }
+        };
+
+        function finalizePaymentRecord({ channelType, targetIdInput = '', amountOverride = null }) {
+            const provider = appState.paymentProvider || 'Click';
+            const paymentId = generateUniquePaymentId();
+            const now = Date.now();
+            const matchedBooking = findLatestUserOrAnyActiveBookingById(targetIdInput);
+
+            let amountSom = amountOverride;
+            if (typeof amountSom !== 'number') {
+                if (matchedBooking) {
+                    amountSom = typeof matchedBooking.spot.amountSom === 'number'
+                        ? matchedBooking.spot.amountSom
+                        : calculateParkingFare(matchedBooking.lot, matchedBooking.spot.stayHours || 1);
+                } else {
+                    const fallbackLot = appState.lots[0];
+                    amountSom = fallbackLot ? calculateParkingFare(fallbackLot, 1) : 3000;
+                }
+            }
+
+            const linkedBookingId = matchedBooking
+                ? (matchedBooking.spot.bookingId || generateUniqueBookingId())
+                : (String(targetIdInput || '').trim().toUpperCase() || generateUniqueBookingId());
+
+            const channelLabel = channelType === 'id' ? 'To\'lov ID' : 'Bank karta';
+            const receipt = {
+                paymentId,
+                bookingId: linkedBookingId,
+                provider,
+                channelType,
+                channelLabel,
+                amountSom,
+                paidAt: now,
+                status: 'To\'langan ✅',
+                lotName: matchedBooking ? matchedBooking.lot.name : (appState.lots[0]?.name || 'Namangan Parkovka'),
+                spotId: matchedBooking ? matchedBooking.spot.id : '-'
+            };
+
+            if (matchedBooking) {
+                matchedBooking.spot.bookingId = linkedBookingId;
+                matchedBooking.spot.paymentId = paymentId;
+                matchedBooking.spot.amountSom = amountSom;
+                matchedBooking.spot.paid = true;
+                matchedBooking.spot.receipt = receipt;
+
+                appState.history.unshift({
+                    id: 'hist-pay-' + now,
+                    bookingId: linkedBookingId,
+                    plate: matchedBooking.spot.plate || appState.profile?.plate || 'MASHINA',
+                    phone: matchedBooking.spot.phone || appState.profile?.phone || '+998 90 123 45 67',
+                    durationLabel: matchedBooking.spot.durationLabel || '1 soat',
+                    amountSom,
+                    paid: true,
+                    lotName: matchedBooking.lot.name,
+                    spotId: matchedBooking.spot.id,
+                    bookedAt: now,
+                    status: `✅ To'langan (${provider} • ${paymentId})`
+                });
+            }
+
+            if (!Array.isArray(appState.paymentHistory)) appState.paymentHistory = [];
+            appState.paymentHistory.unshift(receipt);
+
+            saveState(true);
+            renderAll();
+            renderPaymentHistoryAndReceipt();
+            showToast(`✅ To'landi (${paymentId}) • ${formatSom(amountSom)} — ${provider}`, 'success');
+        }
+
+        window.processCardPayment = function () {
+            const rawCard = (document.getElementById('pay-card-number')?.value || '').replace(/\D/g, '');
+            const rawExpiry = (document.getElementById('pay-card-expiry')?.value || '').trim();
+            if (rawCard.length < 16) {
+                showToast('16 xonali bank karta raqamini kiriting (8600 / 9860)!', 'warning');
+                return;
+            }
+            if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(rawExpiry)) {
+                showToast('Amal qilish muddatini MM/YY formatida kiriting (masalan: 08/28)!', 'warning');
+                return;
+            }
+            finalizePaymentRecord({ channelType: 'card' });
+        };
+
+        window.processPaymentById = function () {
+            const targetId = (document.getElementById('pay-target-id-input')?.value || '').trim().toUpperCase();
+            if (!targetId) {
+                showToast('To\'lov ID yoki Bron ID kiriting (masalan: PRK-4829)!', 'warning');
+                return;
+            }
+            finalizePaymentRecord({ channelType: 'id', targetIdInput: targetId });
+        };
+
+        function renderPaymentHistoryAndReceipt() {
+            const list = Array.isArray(appState.paymentHistory) ? appState.paymentHistory : [];
+            const receiptBox = document.getElementById('latest-payment-receipt-box');
+            const histList = document.getElementById('payment-history-list');
+            const countEl = document.getElementById('payment-history-count');
+
+            if (countEl) countEl.textContent = `${list.length} ta`;
+
+            if (receiptBox) {
+                if (list.length > 0) {
+                    const r = list[0];
+                    receiptBox.classList.remove('hidden');
+                    receiptBox.innerHTML = `
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-black text-emerald-800 dark:text-emerald-300">🧾 Oxirgi To'lov Cheki</span>
+                            <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">${r.status}</span>
+                        </div>
+                        <div class="flex items-center justify-between text-slate-700 dark:text-slate-200">
+                            <span>To'lov ID:</span>
+                            <b class="font-mono">${r.paymentId}</b>
+                        </div>
+                        <div class="flex items-center justify-between text-slate-700 dark:text-slate-200">
+                            <span>Bron ID / Joy:</span>
+                            <b class="font-mono">${r.bookingId} (${r.spotId})</b>
+                        </div>
+                        <div class="flex items-center justify-between text-slate-700 dark:text-slate-200">
+                            <span>Usul va turi:</span>
+                            <b>${r.provider} • ${r.channelLabel}</b>
+                        </div>
+                        <div class="flex items-center justify-between text-slate-700 dark:text-slate-200">
+                            <span>Summa:</span>
+                            <b class="text-emerald-700 dark:text-emerald-400 font-black">${formatSom(r.amountSom)}</b>
+                        </div>
+                        <div class="flex items-center justify-between text-slate-600 dark:text-slate-300 text-[10px]">
+                            <span>Vaqt:</span>
+                            <span>${formatDateTime(r.paidAt)}</span>
+                        </div>
+                    `;
+                } else {
+                    receiptBox.classList.add('hidden');
+                }
+            }
+
+            if (histList) {
+                if (!list.length) {
+                    histList.innerHTML = `<div class="p-2.5 text-center text-[11px] text-slate-500 dark:text-slate-400 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">Hali to'lov amalga oshirilmagan</div>`;
+                } else {
+                    histList.innerHTML = list.slice(0, 15).map(item => `
+                        <div class="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+                            <div class="min-w-0">
+                                <div class="font-mono font-black text-[#0F172A] dark:text-white truncate">${item.paymentId} • ${item.bookingId}</div>
+                                <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">${item.provider} (${item.channelLabel}) • ${formatDateTime(item.paidAt)}</div>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <div class="font-black text-emerald-700 dark:text-emerald-400">${formatSom(item.amountSom)}</div>
+                                <div class="text-[9px] font-extrabold text-emerald-600 dark:text-emerald-300">${item.status}</div>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+            }
+        }
+
+        window.selectPaymentProvider = function (provider, notify = false) {
+            const name = ['Click', 'Payme', 'Uzum'].includes(provider) ? provider : 'Click';
+            appState.paymentProvider = name;
+            const badge = document.getElementById('selected-payment-badge');
+            if (badge) badge.textContent = name;
+
+            ['Click', 'Payme', 'Uzum'].forEach(p => {
+                const btn = document.getElementById('pay-method-' + p.toLowerCase());
+                if (!btn) return;
+                if (p === name) {
+                    btn.className = 'py-2 px-2 rounded-xl border border-blue-600 bg-blue-600 text-white text-xs font-extrabold transition';
+                } else {
+                    btn.className = 'py-2 px-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[#0F172A] dark:text-slate-200 text-xs font-extrabold transition';
+                }
+            });
+
+            if (notify) {
+                saveState(false);
+                showToast(`To'lov usuli: ${name}`, 'info');
+            }
+        };
+
+        window.simulateProviderPayment = function () {
+            if ((appState.paymentMode || 'card') === 'id') {
+                window.processPaymentById();
+            } else {
+                window.processCardPayment();
+            }
+        };
+
+        window.sendMockSmsCode = function () {
+            const phone = document.getElementById('profile-phone-input').value.trim();
+            if (phone.length < 9) {
+                showToast('Telefon raqamni to\'liq kiriting!', 'warning');
+                return;
+            }
+            generatedDemoSmsCode = String(Math.floor(100000 + Math.random() * 900000));
+            const codeDisplay = document.getElementById('demo-sms-code');
+            if (codeDisplay) codeDisplay.textContent = generatedDemoSmsCode;
+            document.getElementById('sms-code-box').classList.remove('hidden');
+            showToast(`${phone} raqamiga SMS kod yuborildi: ${generatedDemoSmsCode}`, 'info');
+        };
+
+        window.verifySmsCode = function () {
+            const entered = document.getElementById('sms-code-input').value.trim();
+            if (entered === generatedDemoSmsCode || entered.length === 6) {
+                appState.profile.smsVerified = true;
+                saveState(false);
+                hydrateProfileForm();
+                document.getElementById('sms-code-box').classList.add('hidden');
+                showToast('Telefon raqam SMS orqali tasdiqlandi!', 'success');
+            } else {
+                showToast('SMS kod noto\'g\'ri. 6 xonali kodni kiriting.', 'error');
+            }
+        };
+
+        window.saveDriverProfile = function () {
+            appState.profile = {
+                name: document.getElementById('profile-name-input').value.trim() || 'Haydovchi',
+                phone: document.getElementById('profile-phone-input').value.trim(),
+                plate: document.getElementById('profile-plate-input').value.trim().toUpperCase(),
+                smsVerified: !!(appState.profile && appState.profile.smsVerified)
+            };
+            saveState(false);
+            showToast('Profil ma\'lumotlari saqlandi!', 'success');
+        };
+
+        window.saveFirebaseSettings = function () {
+            appState.firebase = {
+                dbUrl: document.getElementById('firebase-db-url').value.trim(),
+                configJson: document.getElementById('firebase-config-json').value.trim()
+            };
+            saveState(true);
+            startFirebaseLiveLoop();
+            hydrateProfileForm();
+            showToast('Firebase sinxronlash sozlamasi saqlandi!', 'success');
+        };
+
+        window.connectLiveFirebase = async function () {
+            const rawUrl = document.getElementById('firebase-db-url').value.trim().replace(/\/+$/, '');
+            if (!rawUrl || !rawUrl.startsWith('https://')) {
+                showToast('Haqiqiy https://...firebaseio.com URL manzilini kiriting!', 'warning');
+                return;
+            }
+            appState.firebase = Object.assign({}, appState.firebase, { dbUrl: rawUrl });
+            saveState(false);
+            hydrateProfileForm();
+            showToast('Firebase bazaga jonli ulanilmoqda...', 'info');
+
+            const pulled = await pullStateFromFirebaseOnce();
+            if (!pulled) {
+                await pushStateToFirebaseIfConfigured();
+            }
+            startFirebaseLiveLoop();
+            showToast('Firebase Realtime Database bilan jonli sinxronlash faol!', 'success');
+        };
+
+        // ============================================================
+        // 13. TAB ALMASHTIRISH VA UMUMIY RENDER
+        // ============================================================
+        window.switchTab = function (tabName) {
+            ['map', 'active', 'operator', 'profile'].forEach(t => {
+                const sec = document.getElementById('tab-' + t);
+                const btn = document.getElementById('nav-btn-' + t);
+                if (sec) sec.classList.toggle('hidden', t !== tabName);
+                if (btn) {
+                    btn.className = (t === tabName)
+                        ? 'relative flex flex-col items-center justify-center py-1.5 rounded-xl bg-blue-600/15 text-blue-600 dark:text-blue-400 font-extrabold transition'
+                        : 'relative flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500 dark:text-slate-400 font-semibold transition';
+                }
+            });
+
+            if (tabName === 'map') {
+                setTimeout(() => window.initOrRefreshMap(), 80);
+            } else if (tabName === 'operator') {
+                populateOperatorSelect();
+            } else if (tabName === 'profile') {
+                hydrateProfileForm();
+            }
+            syncTelegramBackButtonVisibility();
+        };
+
+        function renderAll() {
+            let totalFree = 0;
+            let totalSpots = 0;
+            appState.lots.forEach(lot => {
+                totalSpots += lot.spots.length;
+                totalFree += lot.spots.filter(s => s.status === 'free').length;
+            });
+
+            const headerFreeText = document.getElementById('header-free-text');
+            if (headerFreeText) {
+                headerFreeText.textContent = isInsideTelegram
+                    ? `Telegram • ${totalFree}/${totalSpots} bo'sh`
+                    : `Jonli • ${totalFree}/${totalSpots} bo'sh`;
+            }
+
+            renderMapLotMarkers();
+            renderActiveRoutePolyline();
+            renderParkingList();
+            renderActiveBookingTab();
+            renderHistoryList();
+            populateOperatorSelect();
+            if (selectedLotId) renderLotModalContent();
+            syncTelegramBackButtonVisibility();
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initTelegramWebAppIntegration();
+            applyThemeDom();
+            initBottomSheetDrag();
+            hydrateProfileForm();
+            startFirebaseLiveLoop();
+            renderAll();
+            window.initOrRefreshMap();
+        });
+    </script>
+</body>
+</html>
